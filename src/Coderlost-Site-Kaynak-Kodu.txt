@@ -10,6 +10,8 @@ Yapı (modüler): src/App.tsx yalnızca sayfa iskeletini taşır;
 DemoWindow, SystemTabs, ProvidersExplorer, TerminalSim ve FaqList
 src/components/ altındaki kendi dosyalarındadır.
 
+Vercel: kökteki vercel.json (framework: vite, build: npm run build, çıktı: dist).
+
 İÇERİK:
   - index.html (17 satır)
   - src/main.tsx (10 satır)
@@ -26,6 +28,7 @@ src/components/ altındaki kendi dosyalarındadır.
   - src/download/download.ts (48 satır)
   - src/download/files.ts (213 satır)
   - vite.config.ts (23 satır)
+  - vercel.json (7 satır)
   - package.json (33 satır)
   - tsconfig.json (31 satır)
 
@@ -2837,6 +2840,18 @@ export default defineConfig({
     },
   },
 });
+
+========================================================================
+DOSYA: vercel.json
+========================================================================
+
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+}
 
 ========================================================================
 DOSYA: package.json
