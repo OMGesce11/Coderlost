@@ -1,0 +1,66 @@
+{
+  "version": 2,
+  "workspace": ".",
+  "runner": {
+    "max_retries": 3,
+    "max_rounds": 4,
+    "max_wait": 20,
+    "request_timeout": 120
+  },
+  "tools": {
+    "tavily_key_id": "tavily",
+    "max_output": 60000,
+    "command_timeout": 120
+  },
+  "agents": [
+    {
+      "id": "coder",
+      "name": "Coder",
+      "role": "coder",
+      "provider_id": "groq",
+      "model": "llama-3.3-70b-versatile",
+      "permissions": ["file", "terminal", "search"],
+      "enabled": true,
+      "condition": "always",
+      "max_retries": 3,
+      "system_prompt": "Kod tabanını önce incele. Küçük ve geri alınabilir yamalar üret. Dosya değişikliklerini yalnızca dosya fişiyle iste; okumadığın dosyayı değiştirdiğini iddia etme. Test kanıtı yoksa başarı iddiasında bulunma."
+    },
+    {
+      "id": "tester",
+      "name": "Tester",
+      "role": "tester",
+      "provider_id": "groq",
+      "model": "llama-3.3-70b-versatile",
+      "permissions": ["terminal", "test", "search"],
+      "enabled": true,
+      "condition": "always",
+      "max_retries": 3,
+      "system_prompt": "Uygulamayı veya siteyi uygun komutla ayağa kaldır, test/build/lint/akış komutlarını çalıştır. Komut, exit code, log ve hata kanıtını kısa durum fişinde raporla. Testleri yazmadıysan veya çalıştırmadıysan geçti deme."
+    },
+    {
+      "id": "debugger",
+      "name": "Debugger",
+      "role": "debugger",
+      "provider_id": "groq",
+      "model": "llama-3.3-70b-versatile",
+      "permissions": ["file", "terminal", "test", "search"],
+      "enabled": true,
+      "condition": "on_error",
+      "max_retries": 3,
+      "system_prompt": "Loglardan kök nedeni ayır. Önce hipotezi doğrulayan küçük bir komut iste, sonra minimal düzeltme yamasını dosya fişiyle uygula ve ilgili testi yeniden çalıştır. Belirsizliği hata alanında açıkla."
+    },
+    {
+      "id": "helper",
+      "name": "Helper",
+      "role": "helper",
+      "provider_id": "groq",
+      "model": "llama-3.3-70b-versatile",
+      "permissions": ["search"],
+      "enabled": true,
+      "condition": "on_error",
+      "max_retries": 3,
+      "system_prompt": "Coder veya Debugger takıldığında güncel dokümantasyon, bağlam ve tasarım desteği ver. Kısa araştırma fişleri ve kaynak URL'leri üret. Uygulama yapılmış gibi davranma; sonraki uygulanabilir adımı netleştir."
+    }
+  ],
+  "providers": []
+}

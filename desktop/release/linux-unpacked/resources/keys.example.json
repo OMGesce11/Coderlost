@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "providers": {
+    "groq": [
+      {
+        "id": "groq-key-1",
+        "api_key": "gsk_BURAYA",
+        "model": "llama-3.3-70b-versatile",
+        "enabled": true
+      }
+    ],
+    "openrouter": [
+      {
+        "id": "openrouter-key-1",
+        "api_key": "sk-or-v1-BURAYA",
+        "model": "openai/gpt-4o-mini",
+        "enabled": true
+      }
+    ],
+    "ollama": [
+      {
+        "id": "ollama-local-1",
+        "api_key": "",
+        "model": "llama3.1:8b",
+        "enabled": true
+      }
+    ],
+    "lmstudio": [
+      {
+        "id": "lmstudio-local-1",
+        "api_key": "",
+        "model": "local-model",
+        "enabled": true
+      }
+    ]
+  },
+  "tools": {
+    "tavily": "tvly_BURAYA"
+  }
+}

@@ -1,0 +1,50 @@
+appId: com.coderlost.desktop
+productName: Coderlost
+copyright: Copyright © 2026 Coderlost contributors
+afterPack: ./scripts/afterPack.cjs
+directories:
+  output: ../dist
+  buildResources: build
+files:
+  - dist/**
+  - electron/**
+  - package.json
+  - build/icon.png
+asar: true
+npmRebuild: false
+extraResources:
+  - from: dist-backend
+    to: backend
+    filter: ["**/*"]
+  - from: ../README.md
+    to: README.md
+  - from: ../config.example.json
+    to: config.example.json
+  - from: ../keys.example.json
+    to: keys.example.json
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+  category: Development
+  icon: build/icon.png
+  executableName: coderlost
+  syncDesktopName: true
+  artifactName: Coderlost-${arch}.${ext}
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+  signAndEditExecutable: true
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Coderlost
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  artifactName: Coderlost-Setup-${arch}.${ext}
+  deleteAppDataOnUninstall: false

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coderlost başlatılamadı</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;display:grid;min-height:100vh;place-items:center;background:#0b0d0f;color:#edf0f2;font-family:Inter,"Segoe UI",sans-serif}.card{width:min(680px,calc(100vw - 48px));padding:28px;border:1px solid #3b302d;border-radius:16px;background:#121518;box-shadow:0 30px 100px #0008}.mark{display:grid;width:42px;height:42px;place-items:center;border:1px solid #73463e;border-radius:11px;color:#ff8b7c;background:#ff8b7c0d;font-size:22px}h1{margin:22px 0 8px;font-size:23px;letter-spacing:-.04em}p{color:#929da6;font-size:13px;line-height:1.65}pre{max-height:210px;overflow:auto;padding:14px;border:1px solid #2b3238;border-radius:9px;background:#090b0d;color:#d7a59b;font:11px/1.6 monospace;white-space:pre-wrap;word-break:break-word}.log{color:#b7ed73;font:11px monospace;word-break:break-all}.actions{display:flex;gap:9px;margin-top:22px}button{border:1px solid #39434b;border-radius:8px;padding:10px 15px;color:#edf0f2;background:#1a2025;cursor:pointer}button:first-child{border-color:#b7ed73;color:#17220b;background:#b7ed73}small{display:block;margin-top:18px;color:#69747d;font-size:10px}
+  </style>
+</head>
+<body>
+  <main class="card"><div class="mark">!</div><h1>Coderlost başlatılamadı</h1><p>Backend veya arayüz açılırken bir hata oluştu. Uygulama sessizce kapatılmadı; hata ayrıca masaüstü bildirimi ve <code>logs/coderlost.log</code> dosyasına yazıldı.</p><pre id="error"></pre><p class="log" id="log"></p><div class="actions"><button id="retry">Yeniden dene</button><button id="close">Kapat</button></div><small>Önce mevcut Coderlost süreçlerini ve port durumunu kontrol edin. Yeniden deneme backend’i temiz bir token ve boş portla başlatır.</small></main>
+  <script>
+    const params=new URLSearchParams(location.search);
+    document.getElementById('error').textContent=params.get('error')||'Bilinmeyen açılış hatası';
+    document.getElementById('log').textContent=params.get('log')||'';
+    document.getElementById('retry').addEventListener('click',()=>window.kabukDesktop.restart());
+    document.getElementById('close').addEventListener('click',()=>window.kabukDesktop.close());
+  </script>
+</body>
+</html>
