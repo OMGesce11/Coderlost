@@ -6,21 +6,31 @@ Bu dosya, kök dizindeki React/Vite sitesinin tüm kaynak dosyalarını
 içerir. Her bölümün başında dosyanın yolu yazar; bölümleri ayırıp
 aynı yollarla kaydeder ve `npm install && npm run dev` ile çalıştırabilirsin.
 
+Yapı (modüler): src/App.tsx yalnızca sayfa iskeletini taşır;
+DemoWindow, SystemTabs, ProvidersExplorer, TerminalSim ve FaqList
+src/components/ altındaki kendi dosyalarındadır.
+
 İÇERİK:
   - index.html (17 satır)
   - src/main.tsx (10 satır)
-  - src/App.tsx (1342 satır)
-  - src/index.css (735 satır)
+  - src/App.tsx (537 satır)
+  - src/index.css (799 satır)
   - src/vite-env.d.ts (1 satır)
-  - src/components/PackageModal.tsx (19 satır)
+  - src/components/PackageModal.tsx (20 satır)
+  - src/components/Reveal.tsx (58 satır)
+  - src/components/DemoWindow.tsx (429 satır)
+  - src/components/SystemTabs.tsx (102 satır)
+  - src/components/ProvidersExplorer.tsx (159 satır)
+  - src/components/TerminalSim.tsx (249 satır)
+  - src/components/FaqList.tsx (66 satır)
   - src/download/download.ts (48 satır)
-  - src/download/files.ts (141 satır)
+  - src/download/files.ts (213 satır)
   - vite.config.ts (23 satır)
   - package.json (33 satır)
   - tsconfig.json (31 satır)
 
-Not: src/download/files.ts, proje dosyalarını ?raw import ile gömer;
-indirme ZIP'lerinin içeriği bu dosyadaki files.ts listesinden gelir.
+Not: src/download/files.ts, proje dosyalarını import.meta.glob ile gömer;
+eksik dosya olursa build patlamaz, manifest kontrolü uyarı verir.
 
 ========================================================================
 DOSYA: index.html
@@ -63,15 +73,20 @@ createRoot(document.getElementById("root")!).render(
 DOSYA: src/App.tsx
 ========================================================================
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useInView, useReducedMotion, useScroll, useSpring } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion, useScroll, useSpring } from 'framer-motion';
 import {
-  ArrowDown, ArrowRight, ArrowUp, Bot, Check, CheckCircle2, ChevronDown, ChevronUp, Clipboard,
-  Cpu, Download, FileDiff, GitBranch, Infinity as InfinityIcon, KeyRound,
-  Layers, Menu, Monitor, Package, Pause, Play, RotateCcw, Search, ShieldCheck,
-  Terminal, X, Zap,
+  ArrowDown, ArrowRight, Bot, Check, CheckCircle2, ChevronUp, Clipboard,
+  Download, GitBranch, Infinity as InfinityIcon, KeyRound, Layers, Menu,
+  Monitor, Package, Play, ShieldCheck, Terminal, X,
 } from 'lucide-react';
 import PackageModal from './components/PackageModal';
+import DemoWindow from './components/DemoWindow';
+import FaqList from './components/FaqList';
+import ProvidersExplorer, { PROVIDERS } from './components/ProvidersExplorer';
+import { CountUp, Reveal, SectionHead } from './components/Reveal';
+import SystemTabs from './components/SystemTabs';
+import TerminalSim from './components/TerminalSim';
 import { copyText, createSourcePackage, saveBlob, sha256 } from './download/download';
 import {
   INSTALL_GUIDES, formatBytes, packageBytes, packageFiles,
@@ -89,104 +104,6 @@ const ACCENTS = [
   { id: 'violet', label: 'Menekşe', hex: '#c4b5fd' },
 ] as const;
 type AccentId = (typeof ACCENTS)[number]['id'];
-
-type AgentId = 'coder' | 'tester' | 'debugger' | 'helper';
-type AgentState = 'active' | 'done' | 'idle';
-
-const AGENTS: { id: AgentId; name: string; file: string }[] = [
-  { id: 'coder', name: 'Coder', file: 'src/auth/token.ts' },
-  { id: 'tester', name: 'Tester', file: 'tests/auth.test.ts' },
-  { id: 'debugger', name: 'Debugger', file: 'src/auth/session.ts' },
-  { id: 'helper', name: 'Helper', file: 'docs/auth.md' },
-];
-
-type DemoBlock =
-  | { kind: 'user'; body: string }
-  | { kind: 'note'; agent: string; status: string; body: string }
-  | { kind: 'diff' }
-  | { kind: 'terminal'; command: string; result: string }
-  | { kind: 'done'; body: string };
-
-type DemoStep = { states: Record<AgentId, AgentState>; blocks: DemoBlock[] };
-
-const USER_ASK = 'auth akışındaki hatayı düzelt ve testi yeşil yap';
-
-const DEMOS: Record<'single' | 'multi', DemoStep[]> = {
-  single: [
-    {
-      states: { coder: 'active', tester: 'idle', debugger: 'idle', helper: 'idle' },
-      blocks: [
-        { kind: 'user', body: USER_ASK },
-        { kind: 'note', agent: 'Coder', status: 'working', body: 'next: src/auth/token.ts · token süresini inceliyorum' },
-      ],
-    },
-    {
-      states: { coder: 'active', tester: 'idle', debugger: 'idle', helper: 'idle' },
-      blocks: [
-        { kind: 'user', body: USER_ASK },
-        { kind: 'note', agent: 'Coder', status: 'need_tool', body: 'files: [patch] src/auth/token.ts:42-48' },
-        { kind: 'diff' },
-      ],
-    },
-    {
-      states: { coder: 'done', tester: 'idle', debugger: 'idle', helper: 'idle' },
-      blocks: [
-        { kind: 'user', body: USER_ASK },
-        { kind: 'note', agent: 'Coder', status: 'done', body: 'next: pytest tests/auth.test.ts' },
-        { kind: 'diff' },
-        { kind: 'terminal', command: 'pytest tests/auth.test.ts', result: 'exit=0 · 12 passed' },
-      ],
-    },
-    {
-      states: { coder: 'done', tester: 'done', debugger: 'idle', helper: 'idle' },
-      blocks: [
-        { kind: 'user', body: USER_ASK },
-        { kind: 'note', agent: 'Coder', status: 'done', body: 'next: pytest tests/auth.test.ts' },
-        { kind: 'diff' },
-        { kind: 'terminal', command: 'pytest tests/auth.test.ts', result: 'exit=0 · 12 passed' },
-        { kind: 'done', body: 'Checkpoint kaydedildi · HANDOFF.md güncellendi' },
-      ],
-    },
-  ],
-  multi: [
-    {
-      states: { coder: 'active', tester: 'idle', debugger: 'idle', helper: 'idle' },
-      blocks: [
-        { kind: 'user', body: USER_ASK },
-        { kind: 'note', agent: 'Coder', status: 'working', body: 'next: src/auth/token.ts · kök nedeni buldum' },
-      ],
-    },
-    {
-      states: { coder: 'done', tester: 'active', debugger: 'idle', helper: 'idle' },
-      blocks: [
-        { kind: 'user', body: USER_ASK },
-        { kind: 'note', agent: 'Coder', status: 'done', body: 'files: [patch] src/auth/token.ts:42-48' },
-        { kind: 'diff' },
-        { kind: 'note', agent: 'Tester', status: 'testing', body: 'next: pytest tests/auth.test.ts' },
-      ],
-    },
-    {
-      states: { coder: 'done', tester: 'active', debugger: 'idle', helper: 'idle' },
-      blocks: [
-        { kind: 'user', body: USER_ASK },
-        { kind: 'note', agent: 'Coder', status: 'done', body: 'files: [patch] src/auth/token.ts:42-48' },
-        { kind: 'diff' },
-        { kind: 'note', agent: 'Tester', status: 'testing', body: 'next: pytest tests/auth.test.ts' },
-        { kind: 'terminal', command: 'pytest tests/auth.test.ts -q', result: 'exit=0 · 12 passed' },
-      ],
-    },
-    {
-      states: { coder: 'done', tester: 'done', debugger: 'idle', helper: 'idle' },
-      blocks: [
-        { kind: 'user', body: USER_ASK },
-        { kind: 'note', agent: 'Coder', status: 'done', body: 'files: [patch] src/auth/token.ts:42-48' },
-        { kind: 'diff' },
-        { kind: 'terminal', command: 'pytest tests/auth.test.ts -q', result: 'exit=0 · 12 passed' },
-        { kind: 'done', body: 'Pipeline tamam · checkpoint + state.json atomik yazıldı' },
-      ],
-    },
-  ],
-};
 
 const FEATURES = [
   {
@@ -221,43 +138,6 @@ const FEATURES = [
   },
 ];
 
-type SystemTabId = 'fixture' | 'approval' | 'checkpoint';
-
-const SYSTEM_TABS: { id: SystemTabId; icon: typeof Layers; title: string; heading: string; text: string }[] = [
-  {
-    id: 'fixture', icon: Layers,
-    title: 'Durum fişi', heading: 'Sohbet yok, sadece kanıt var.',
-    text: 'Her ajan çıktısı status / files / error / next alanlı kısa bir JSON fişine zorlanır. Tester, güncel exit=0 kanıtı olmadan “geçti” diyemez; Debugger kök nedeni açıklamadan yama isteyemez.',
-  },
-  {
-    id: 'approval', icon: ShieldCheck,
-    title: 'Onay kontrolü', heading: 'Komut kendi kendine koşmaz.',
-    text: 'Shell, dosya yazma ve workspace dışı okuma onay ister. Patch hedef metni tam bir kez bulmak zorundadır; belirsiz patch uygulanmaz.',
-  },
-  {
-    id: 'checkpoint', icon: GitBranch,
-    title: 'Checkpoint', heading: 'Yarıda kes, kaldığın yerden sür.',
-    text: 'HANDOFF.md ve state.json her adımda atomik güncellenir. Ctrl+C bile stopped durumunu ve son bağlamı kaydeder; resume bitenleri ve açık hataları korur.',
-  },
-];
-
-const PROVIDERS: { name: string; kind: 'cloud' | 'local'; endpoint: string }[] = [
-  { name: 'Groq', kind: 'cloud', endpoint: '/openai/v1' },
-  { name: 'OpenRouter', kind: 'cloud', endpoint: '/api/v1' },
-  { name: 'Google Gemini', kind: 'cloud', endpoint: 'OpenAI uyumlu' },
-  { name: 'OpenAI', kind: 'cloud', endpoint: '/v1' },
-  { name: 'Anthropic', kind: 'cloud', endpoint: 'Native /v1/messages' },
-  { name: 'DeepSeek', kind: 'cloud', endpoint: '/v1' },
-  { name: 'Mistral', kind: 'cloud', endpoint: '/v1' },
-  { name: 'Cohere', kind: 'cloud', endpoint: '/compatibility/v1' },
-  { name: 'Together AI', kind: 'cloud', endpoint: '/v1' },
-  { name: 'Fireworks AI', kind: 'cloud', endpoint: '/inference/v1' },
-  { name: 'Hugging Face', kind: 'cloud', endpoint: 'Router /v1' },
-  { name: 'NVIDIA NIM', kind: 'cloud', endpoint: '/v1' },
-  { name: 'Ollama', kind: 'local', endpoint: '127.0.0.1:11434/v1' },
-  { name: 'LM Studio', kind: 'local', endpoint: '127.0.0.1:1234/v1' },
-];
-
 const ROLES = [
   { name: 'Coder', duty: 'Önce okur, sonra küçük ve geri alınabilir yamalar ister.', perms: ['file', 'terminal', 'search'], when: 'her zaman' },
   { name: 'Tester', duty: 'Uygulamayı ayağa kaldırır, test koşar; kanıtsız başarı iddiasını kabul etmez.', perms: ['terminal', 'test', 'search'], when: 'her zaman' },
@@ -265,87 +145,8 @@ const ROLES = [
   { name: 'Helper', duty: 'Doküman ve araştırma desteği verir; yapılmış gibi rapor vermez.', perms: ['search'], when: 'hata olunca' },
 ];
 
-const FAQS = [
-  {
-    q: '“Sınırsız” gerçekten sınırsız kullanım mı sağlıyor?',
-    a: 'Hayır ve bunu saklamıyoruz. Sınırsız olan şey senin ekleyebileceğin ajan ve anahtar sayısı. Rotasyon ve cooldown, kota dolması ya da ağ kesintisinin etkisini azaltır; sağlayıcı kotasını büyütmez.',
-  },
-  {
-    q: 'API anahtarım nereye yazılıyor?',
-    a: 'config.json yalnızca kimlik, model ve enabled bilgisi tutar. Gerçek secret’lar keys.json’a yazılır; bu dosya .gitignore ile repo dışında kalır ve loglara basılmaz.',
-  },
-  {
-    q: 'İnternet kesilirse tamamen mi durur?',
-    a: 'Hayır. Bulut anahtarlarının hepsi beklemedeyse (cooldown) runner, max_wait kadar bekleyip yapılandırdıysan kendi model adıyla Ollama veya LM Studio’ya düşer. Bağlantı dönünce bulut yeniden öncelikli olur.',
-  },
-  {
-    q: 'Bir şey ters giderse yapılan değişiklikler geri alınabilir mi?',
-    a: 'Evet. Checkpoint; state.json, HANDOFF.md ve git diff’i saklar. Rollback önce ters yamayı denetler (git apply --reverse --check); temiz uygulanmazsa dosyalar yerinde kalır.',
-  },
-  {
-    q: 'Ajan kendi kendine komut çalıştırabilir mi?',
-    a: 'Varsayılan olarak hayır. Shell ve dosya işlemleri onay kuyruğuna girer; tehlikeli ve workspace dışı işlemler ayrıca işaretlenir. --yes bile bu iki kategoriyi atlamaz.',
-  },
-];
-
 /* ------------------------------------------------------------------ */
 /*  Küçük yardımcılar                                                  */
-/* ------------------------------------------------------------------ */
-
-function CountUp({ value }: { value: number }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true, margin: '-40px' });
-  const reduce = useReducedMotion();
-  const [n, setN] = useState(reduce ? value : 0);
-  useEffect(() => {
-    if (!inView || reduce) { setN(value); return; }
-    let raf = 0;
-    const t0 = performance.now();
-    const tick = (now: number) => {
-      const progress = Math.min(1, (now - t0) / 1100);
-      setN(Math.round(value * (1 - Math.pow(1 - progress, 3))));
-      if (progress < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [inView, value, reduce]);
-  return <span ref={ref}>{n}</span>;
-}
-
-function Reveal({ children, delay = 0, className }: { children: React.ReactNode; delay?: number; className?: string }) {
-  const reduce = useReducedMotion();
-  return (
-    <motion.div
-      className={className}
-      initial={reduce ? false : { opacity: 0, y: 28, filter: 'blur(6px)' }}
-      whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-      viewport={{ once: true, margin: '-60px' }}
-      transition={{ duration: 0.7, delay, ease: [0.22, 1, 0.36, 1] }}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
-function SectionHead({ eyebrow, title, sub }: { eyebrow: string; title: React.ReactNode; sub?: string }) {
-  const reduce = useReducedMotion();
-  return (
-    <Reveal className="section-head">
-      <p className="eyebrow">{eyebrow}</p>
-      <h2>{title}</h2>
-      <motion.span
-        className="head-rule"
-        initial={reduce ? false : { scaleX: 0 }}
-        whileInView={{ scaleX: 1 }}
-        viewport={{ once: true }}
-        transition={{ duration: 0.8, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
-      />
-      {sub && <p className="section-sub">{sub}</p>}
-    </Reveal>
-  );
-}
-
-/* ------------------------------------------------------------------ */
 /*  Ana uygulama                                                       */
 /* ------------------------------------------------------------------ */
 
@@ -413,6 +214,7 @@ export default function App() {
   const buildCommand = os === 'linux' ? 'bash build.sh' : 'powershell -ExecutionPolicy Bypass -File .\\build.ps1';
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="site-shell" data-accent={accent}>
       <motion.div className="scroll-progress" style={{ scaleX: scrollProgress }} />
       <a className="skip-link" href="#features">İçeriğe atla</a>
@@ -526,9 +328,7 @@ export default function App() {
           >
             <div className="demo-float-wrap">
               <DemoWindow />
-              <div className="float-chip chip-exit" aria-hidden="true"><Check size={13} /> exit=0 · 12 passed</div>
-              <div className="float-chip chip-cp" aria-hidden="true"><GitBranch size={13} /> checkpoint kaydedildi</div>
-            </div>
+                                        </div>
           </motion.div>
         </div>
         <a className="hero-scroll" href="#features"><span>Keşfet</span><ArrowDown size={15} /></a>
@@ -753,388 +553,9 @@ export default function App() {
         )}
       </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 }
-
-/* ------------------------------------------------------------------ */
-/*  Canlı demo penceresi                                               */
-/* ------------------------------------------------------------------ */
-
-function DemoWindow() {
-  const reduceMotion = useReducedMotion();
-  const [mode, setMode] = useState<'single' | 'multi'>('multi');
-  const [step, setStep] = useState(0);
-  const [playing, setPlaying] = useState(!reduceMotion);
-  const steps = DEMOS[mode];
-  const current = steps[Math.min(step, steps.length - 1)];
-  const [tilt, setTilt] = useState({ x: 0, y: 0 });
-  const onTilt = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (reduceMotion) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = (e.clientX - rect.left) / rect.width - 0.5;
-    const py = (e.clientY - rect.top) / rect.height - 0.5;
-    setTilt({ x: -py * 5, y: px * 7 });
-  };
-
-  useEffect(() => { setPlaying(!reduceMotion); }, [reduceMotion]);
-  useEffect(() => {
-    if (!playing) return;
-    const timer = window.setInterval(() => setStep((s) => (s + 1) % steps.length), 2600);
-    return () => window.clearInterval(timer);
-  }, [playing, steps.length]);
-
-  const selectMode = (next: 'single' | 'multi') => { setMode(next); setStep(0); };
-
-  return (
-    <div
-      className="demo-window" id="demo"
-      onMouseMove={onTilt}
-      onMouseLeave={() => setTilt({ x: 0, y: 0 })}
-      style={{
-        transform: `perspective(1200px) rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
-        transition: 'transform 0.18s ease-out',
-      }}
-    >
-      <div className="demo-topbar">
-        <span className="demo-brand">&gt;_ Coderlost</span>
-        <span className="demo-model"><Zap size={13} /> arena-auto</span>
-        <span className="live-dot" />
-      </div>
-      <div className="demo-body">
-        <aside className="demo-agents" aria-label="Ajan durumu">
-          <header>Ajanlar</header>
-          {AGENTS.map((agent) => {
-            const state = current.states[agent.id];
-            return (
-              <div className={`agent-row state-${state}`} key={agent.id}>
-                <span className="agent-state">
-                  {state === 'done' ? <Check size={12} /> : state === 'active' ? <span className="spinner" /> : <span className="idle-dot" />}
-                </span>
-                <span className="agent-meta">
-                  <strong>{agent.name}</strong>
-                  <code>{agent.file}</code>
-                </span>
-                {state === 'active' && <span className="agent-wave" aria-hidden="true"><i /><i /><i /></span>}
-              </div>
-            );
-          })}
-        </aside>
-
-        <div className="demo-main">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={`${mode}-${step}`}
-              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
-              transition={{ duration: 0.3 }}
-            >
-              {current.blocks.map((block, i) => <DemoBlockView key={i} block={block} />)}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      </div>
-
-      <div className="demo-progress" aria-hidden="true">
-        {steps.map((_, i) => (
-          <span key={i} className={`seg ${i < step ? 'done' : ''} ${i === step ? 'active' : ''}`}>
-            <i style={i === step ? { animationPlayState: playing ? 'running' : 'paused' } : undefined} />
-          </span>
-        ))}
-      </div>
-      <div className="demo-foot">
-        <div className="mode-switch" role="group" aria-label="Demo kipi">
-          <button type="button" className={mode === 'single' ? 'active' : ''} onClick={() => selectMode('single')} aria-pressed={mode === 'single'}>Single</button>
-          <button type="button" className={mode === 'multi' ? 'active' : ''} onClick={() => selectMode('multi')} aria-pressed={mode === 'multi'}>Multi</button>
-        </div>
-        <div className="demo-dots" role="group" aria-label="Demo adımı">
-          {steps.map((_, i) => (
-            <button
-              type="button" key={i}
-              className={`demo-dot ${i === step ? 'active' : ''}`}
-              onClick={() => setStep(i)}
-              aria-label={`${i + 1}. adım`}
-            />
-          ))}
-        </div>
-        <button
-          type="button" className="play-btn"
-          onClick={() => setPlaying((v) => !v)}
-          aria-label={playing ? 'Demoyu duraklat' : 'Demoyu oynat'}
-        >
-          {playing ? <Pause size={14} /> : <Play size={14} />}
-        </button>
-        <span className="demo-foot-label">{mode === 'single' ? 'Coder' : 'Pipeline · 4 ajan'}</span>
-        <span className="demo-send" aria-hidden="true"><ArrowUp size={15} /></span>
-      </div>
-    </div>
-  );
-}
-
-function DemoBlockView({ block }: { block: DemoBlock }) {
-  if (block.kind === 'user') {
-    return (
-      <div className="demo-block block-user">
-        <span>sen</span>
-        <p>{block.body}</p>
-      </div>
-    );
-  }
-  if (block.kind === 'note') {
-    return (
-      <div className="demo-block block-note">
-        <span>{block.agent}</span>
-        <code>status: {block.status}</code>
-        <p>{block.body}</p>
-      </div>
-    );
-  }
-  if (block.kind === 'diff') {
-    return (
-      <div className="demo-block block-diff">
-        <header><FileDiff size={13} /> src/auth/token.ts</header>
-        <pre>
-          <span className="diff-ctx">@@ -42,7 +42,7 @@</span>{'\n'}
-          <span className="diff-del">- const ttl = 60</span>{'\n'}
-          <span className="diff-add">+ const ttl = 60 * 60</span>{'\n'}
-          <span className="diff-ctx">  return sign(payload, ttl)</span>
-        </pre>
-      </div>
-    );
-  }
-  if (block.kind === 'terminal') {
-    return (
-      <div className="demo-block block-terminal">
-        <code><Terminal size={13} /> {block.command}</code>
-        <strong>{block.result}</strong>
-      </div>
-    );
-  }
-  return (
-    <div className="demo-block block-done">
-      <CheckCircle2 size={16} />
-      <p>{block.body}</p>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/*  Sistem sekmeleri                                                   */
-/* ------------------------------------------------------------------ */
-
-function SystemTabs() {
-  const [tab, setTab] = useState<SystemTabId>('fixture');
-  const [approvalState, setApprovalState] = useState<'pending' | 'approved' | 'rejected'>('pending');
-  const active = SYSTEM_TABS.find((t) => t.id === tab) ?? SYSTEM_TABS[0];
-
-  return (
-    <div className="system-layout">
-      <Reveal>
-        <div className="system-tabs" role="tablist" aria-label="Sistem mekanizmaları">
-          {SYSTEM_TABS.map((t) => (
-            <button
-              key={t.id} type="button" role="tab" aria-selected={tab === t.id}
-              className={`system-tab ${tab === t.id ? 'active' : ''}`}
-              onClick={() => { setTab(t.id); if (t.id === 'approval') setApprovalState('pending'); }}
-            >
-              <t.icon size={18} />
-              <span><strong>{t.title}</strong><small>{t.heading}</small></span>
-              <ArrowRight size={15} className="system-tab-arrow" />
-            </button>
-          ))}
-        </div>
-      </Reveal>
-
-      <Reveal delay={0.08}>
-        <div className="system-panel" role="tabpanel">
-          <h3>{active.heading}</h3>
-          <p>{active.text}</p>
-          {tab === 'fixture' && (
-            <div className="fixture-rows">
-              <div><span>status</span><strong>working</strong></div>
-              <div><span>files</span><code>src/auth/token.ts:42-48</code></div>
-              <div><span>error</span><code>TokenExpired</code></div>
-              <div><span>next</span><code>pytest tests/auth.test.ts</code></div>
-            </div>
-          )}
-          {tab === 'approval' && (
-            <div className="approval-card">
-              <header>
-                <ShieldCheck size={17} />
-                <code>npm test</code>
-                <span className="badge">workspace içi</span>
-                <span className="badge badge-warn">komut onayı</span>
-              </header>
-              <p>Komut, test paketinizi çalıştıracak. Sonuç ve exit kodu durum fişine kanıt olarak yazılacak.</p>
-              {approvalState === 'pending' ? (
-                <div className="approval-actions">
-                  <button type="button" className="btn-primary btn-sm" onClick={() => setApprovalState('approved')}>
-                    <Check size={15} /> Onayla ve çalıştır
-                  </button>
-                  <button type="button" className="btn-secondary btn-sm" onClick={() => setApprovalState('rejected')}>
-                    <X size={15} /> Reddet
-                  </button>
-                </div>
-              ) : (
-                <div className={`approval-result ${approvalState}`}>
-                  {approvalState === 'approved'
-                    ? <><CheckCircle2 size={16} /> Onaylandı — komut koşar, sonuç fişe yazılır.</>
-                    : <><RotateCcw size={16} /> Reddedildi — hiçbir şey değişmez, ajan bilgilendirilir.</>}
-                  <button type="button" className="btn-ghost btn-sm" onClick={() => setApprovalState('pending')}>Sıfırla</button>
-                </div>
-              )}
-            </div>
-          )}
-          {tab === 'checkpoint' && (
-            <ul className="checkpoint-list">
-              <li><code>state.json</code><span>atomik durum kaydı</span></li>
-              <li><code>HANDOFF.md</code><span>hedef · bitenler · açık hatalar · sıradaki adım</span></li>
-              <li><code>git.diff</code><span>rollback öncesi doğrulanır</span></li>
-              <li><code>git-status.txt</code><span>çalışma ağacı özeti</span></li>
-            </ul>
-          )}
-        </div>
-      </Reveal>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/*  Sağlayıcı keşfi                                                    */
-/* ------------------------------------------------------------------ */
-
-function ProvidersExplorer() {
-  const [filter, setFilter] = useState<'all' | 'cloud' | 'local'>('all');
-  const [query, setQuery] = useState('');
-
-  const visible = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase('tr-TR');
-    return PROVIDERS.filter((p) => (filter === 'all' || p.kind === filter)
-      && (!q || `${p.name} ${p.endpoint}`.toLocaleLowerCase('tr-TR').includes(q)));
-  }, [filter, query]);
-
-  return (
-    <Reveal>
-      <div className="pool-bar">
-        <div className="pool-track">
-          <motion.div
-            className="pool-seg pool-cloud"
-            initial={{ width: 0 }}
-            whileInView={{ width: `${(PROVIDERS.filter((p) => p.kind === 'cloud').length / PROVIDERS.length) * 100}%` }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-          />
-          <motion.div
-            className="pool-seg pool-local"
-            initial={{ width: 0 }}
-            whileInView={{ width: `${(PROVIDERS.filter((p) => p.kind === 'local').length / PROVIDERS.length) * 100}%` }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.9, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
-          />
-        </div>
-        <div className="pool-labels">
-          <span>{PROVIDERS.filter((p) => p.kind === 'cloud').length} bulut — rotasyon + cooldown</span>
-          <span>{PROVIDERS.filter((p) => p.kind === 'local').length} yerel — offline yedek</span>
-        </div>
-      </div>
-      <div className="providers-tools">
-        <div className="filter-row" role="group" aria-label="Sağlayıcı filtresi">
-          {([
-            { id: 'all', label: 'Tümü' },
-            { id: 'cloud', label: 'Bulut' },
-            { id: 'local', label: 'Yerel / offline' },
-          ] as const).map((f) => (
-            <button
-              key={f.id} type="button"
-              className={`chip ${filter === f.id ? 'active' : ''}`}
-              onClick={() => setFilter(f.id)} aria-pressed={filter === f.id}
-            >{f.label}</button>
-          ))}
-        </div>
-        <label className="provider-search">
-          <Search size={16} />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Sağlayıcı veya uç nokta ara…"
-            aria-label="Sağlayıcı ara"
-          />
-          <span>{visible.length}</span>
-        </label>
-      </div>
-
-      <div className="providers-grid">
-        <AnimatePresence mode="popLayout">
-        {visible.map((p) => (
-          <motion.article
-            layout
-            key={p.name}
-            className="provider-card"
-            initial={{ opacity: 0, scale: 0.94 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.94 }}
-            transition={{ duration: 0.25, ease: 'easeOut' }}
-          >
-            <header>
-              <span className="provider-icon">{p.kind === 'local' ? <Cpu size={17} /> : <KeyRound size={17} />}</span>
-              <strong>{p.name}</strong>
-              <span className={`provider-kind ${p.kind === 'local' ? 'kind-local' : ''}`}>
-                {p.kind === 'local' ? 'yerel' : 'bulut'}
-              </span>
-            </header>
-            <code>{p.endpoint}</code>
-          </motion.article>
-        ))}
-        </AnimatePresence>
-        {visible.length === 0 && <p className="providers-empty">Sonuç yok — filtreyi temizleyip tekrar dene.</p>}
-      </div>
-    </Reveal>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/*  SSS                                                                */
-/* ------------------------------------------------------------------ */
-
-function FaqList() {
-  const [open, setOpen] = useState(0);
-  return (
-    <Reveal>
-      <div className="faq-list">
-        {FAQS.map((item, i) => {
-          const isOpen = open === i;
-          return (
-            <div className={`faq-item ${isOpen ? 'open' : ''}`} key={item.q}>
-              <button
-                type="button" className="faq-q"
-                onClick={() => setOpen(isOpen ? -1 : i)}
-                aria-expanded={isOpen}
-              >
-                <span>{item.q}</span>
-                <ChevronDown size={18} className="faq-chevron" />
-              </button>
-              <AnimatePresence initial={false}>
-                {isOpen && (
-                  <motion.div
-                    className="faq-a"
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.28, ease: 'easeOut' }}
-                  >
-                    <p>{item.a}</p>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          );
-        })}
-      </div>
-    </Reveal>
-  );
-}
-
-/* ------------------------------------------------------------------ */
 
 /* ------------------------------------------------------------------ */
 /*  Başa dön butonu                                                    */
@@ -1161,222 +582,6 @@ function BackToTop() {
         </motion.button>
       )}
     </AnimatePresence>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/*  Canlı terminal simülasyonu (tarayıcıda, gerçek core olmadan)       */
-/* ------------------------------------------------------------------ */
-
-type TermLine = { id: number; text: string; kind: 'cmd' | 'out' | 'ok' | 'err' | 'dim' };
-
-const TERM_EXAMPLES = [
-  'help',
-  'run "auth hatasını düzelt" --mode pipeline',
-  'agents list',
-  'pool list',
-  'handoff',
-  'checkpoint list',
-];
-
-function TerminalSim() {
-  const reduceMotion = useReducedMotion();
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const timers = useRef<number[]>([]);
-  const idRef = useRef(2);
-  const [busy, setBusy] = useState(false);
-  const [input, setInput] = useState('');
-  const [lines, setLines] = useState<TermLine[]>([
-    { id: 0, text: 'Coderlost terminali — tarayıcı simülasyonu (gerçek core bilgisayarında çalışır).', kind: 'dim' },
-    { id: 1, text: "Başlamak için 'help' yaz ya da aşağıdaki örneklerden birine tıkla.", kind: 'dim' },
-  ]);
-
-  useEffect(() => {
-    const pending = timers.current;
-    return () => pending.forEach((t) => window.clearTimeout(t));
-  }, []);
-
-  useEffect(() => {
-    const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [lines]);
-
-  const push = (items: { text: string; kind: TermLine['kind'] }[]) => {
-    setLines((prev) => [...prev.slice(-220), ...items.map((it) => ({ ...it, id: idRef.current++ }))]);
-  };
-
-  const schedule = (steps: { delay: number; text: string; kind: TermLine['kind'] }[]) => {
-    setBusy(true);
-    steps.forEach((s, i) => {
-      const timer = window.setTimeout(() => {
-        push([{ text: s.text, kind: s.kind }]);
-        if (i === steps.length - 1) setBusy(false);
-      }, reduceMotion ? 70 * (i + 1) : s.delay);
-      timers.current.push(timer);
-    });
-  };
-
-  const execute = (raw: string) => {
-    const trimmed = raw.trim();
-    if (!trimmed) return;
-    const lower = trimmed.toLowerCase();
-    if (lower === 'clear') {
-      timers.current.forEach((t) => window.clearTimeout(t));
-      timers.current = [];
-      setLines([]);
-      setBusy(false);
-      return;
-    }
-    if (busy) return;
-    push([{ text: `› ${trimmed}`, kind: 'cmd' }]);
-
-    if (lower === 'help' || lower === '--help' || lower === '-h') {
-      push([
-        { text: 'Komutlar:', kind: 'dim' },
-        { text: '  run "<görev>" [--mode fast|pipeline|handoff]   Görevi ajanlarla çalıştır', kind: 'out' },
-        { text: '  agents list                                  Roller ve yetkiler', kind: 'out' },
-        { text: '  providers list                               Sağlayıcı kataloğu (14)', kind: 'out' },
-        { text: '  pool list | pool reset                       Havuz durumu / cooldown sıfırla', kind: 'out' },
-        { text: '  handoff                                      HANDOFF.md özeti', kind: 'out' },
-        { text: '  checkpoint list | checkpoint create          Checkpoint işlemleri', kind: 'out' },
-        { text: '  clear                                        Ekranı temizle', kind: 'out' },
-      ]);
-    } else if (lower.startsWith('run')) {
-      const mode = /--mode\s+(\w+)/.exec(lower)?.[1] ?? 'pipeline';
-      schedule([
-        { delay: 350, text: `[runner] mode=${mode} · workspace=. · model: arena-auto`, kind: 'dim' },
-        { delay: 1000, text: 'Coder   status: working → files: [patch] src/auth/token.ts:42-48', kind: 'out' },
-        { delay: 1700, text: 'Onay    npm test çalıştırılsın mı? → onaylandı (workspace içi)', kind: 'out' },
-        { delay: 2350, text: 'Tester  status: done · exit=0 · 12 passed', kind: 'ok' },
-        { delay: 2850, text: '✓ checkpoint kaydedildi · HANDOFF.md ve state.json güncellendi', kind: 'ok' },
-      ]);
-    } else if (lower.startsWith('agents')) {
-      push([
-        { text: '4 rol kayıtlı — sınırsız ajan eklenebilir (agents add):', kind: 'dim' },
-        { text: '● Coder     file · terminal · search          her zaman', kind: 'out' },
-        { text: '● Tester    terminal · test · search         her zaman', kind: 'out' },
-        { text: '● Debugger  file · terminal · test · search  hata olunca', kind: 'out' },
-        { text: '● Helper    search                           hata olunca', kind: 'out' },
-      ]);
-    } else if (lower.startsWith('providers')) {
-      push([
-        { text: 'Katalog: 12 bulut + 2 yerel (toplam 14)', kind: 'dim' },
-        { text: 'Bulut: Groq · OpenRouter · Gemini · OpenAI · Anthropic · DeepSeek · Mistral · Cohere · Together · Fireworks · Hugging Face · NVIDIA NIM', kind: 'out' },
-        { text: 'Yerel: Ollama (127.0.0.1:11434) · LM Studio (127.0.0.1:1234)', kind: 'out' },
-        { text: 'Özel OpenAI-uyumlu uç nokta: providers add-custom', kind: 'dim' },
-      ]);
-    } else if (lower.startsWith('pool reset')) {
-      push([{ text: 'Tüm cooldown’lar sıfırlandı. Havuz taze anahtarlarla devam ediyor.', kind: 'ok' }]);
-    } else if (lower.startsWith('pool')) {
-      push([
-        { text: 'groq        anahtar #1 hazır · #2 cooldown (Retry-After 42s)', kind: 'out' },
-        { text: 'openrouter  anahtar #1 hazır', kind: 'out' },
-        { text: 'ollama      yerel · yedek hazır (llama3.1:8b)', kind: 'ok' },
-      ]);
-    } else if (lower.startsWith('handoff')) {
-      push([
-        { text: '## HANDOFF', kind: 'dim' },
-        { text: 'Hedef: auth akışındaki hatayı düzelt', kind: 'out' },
-        { text: 'Bitenler: token.ts yaması uygulandı', kind: 'out' },
-        { text: 'Açık Hatalar: —', kind: 'out' },
-        { text: 'Sıradaki Adım: pytest tests/auth.test.ts', kind: 'out' },
-      ]);
-    } else if (lower.startsWith('checkpoint create')) {
-      schedule([
-        { delay: 350, text: '[handoff] state.json + HANDOFF.md yazılıyor…', kind: 'dim' },
-        { delay: 950, text: '✓ git.diff ve git-status.txt snapshot’a eklendi', kind: 'out' },
-        { delay: 1400, text: '✓ checkpoint oluşturuldu: .kabuk/checkpoints/cp-sim/', kind: 'ok' },
-      ]);
-    } else if (lower.startsWith('checkpoint')) {
-      push([
-        { text: 'cp-sim/   az önce · simülasyon kaydı', kind: 'out' },
-        { text: 'cp-auth/  2 saat önce · token düzeltmesi sonrası', kind: 'out' },
-        { text: 'Rollback: checkpoint rollback <id> (önce ters yama denetlenir)', kind: 'dim' },
-      ]);
-    } else if (lower === 'version' || lower === '--version') {
-      push([{ text: 'Coderlost core v2 · kabuk.py (simülasyon)', kind: 'out' }]);
-    } else {
-      push([{ text: `Bilinmeyen komut: ${trimmed.split(' ')[0]} — denemek için 'help' yaz.`, kind: 'err' }]);
-    }
-  };
-
-  return (
-    <Reveal>
-      <div className="terminal-layout">
-        <div className="terminal-main">
-      <div className="terminal-window">
-        <div className="term-head">
-          <span className="term-dots" aria-hidden="true"><i /><i /><i /></span>
-          <span className="term-title">coderlost — kabuk.py (simülasyon)</span>
-          <span className="term-badge">tarayıcıda çalışır</span>
-        </div>
-        <div className="term-body" ref={bodyRef} aria-live="polite">
-          {lines.map((line) => (
-            <div key={line.id} className={`term-line t-${line.kind}`}>{line.text}</div>
-          ))}
-          {busy && <div className="term-line t-dim">çalışıyor<span className="term-blink">…</span></div>}
-        </div>
-        <form
-          className="term-form"
-          onSubmit={(e) => { e.preventDefault(); execute(input); setInput(''); }}
-        >
-          <span className="term-prompt" aria-hidden="true">›</span>
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={busy ? 'Çalışıyor…' : 'help yazmayı dene'}
-            aria-label="Terminal komutu"
-            disabled={busy}
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <button type="submit" className="btn-primary btn-sm" disabled={busy || !input.trim()}>Çalıştır</button>
-        </form>
-      </div>
-      <div className="term-chips">
-        {TERM_EXAMPLES.map((example) => (
-          <button key={example} type="button" className="chip" disabled={busy} onClick={() => execute(example)}>
-            {example}
-          </button>
-        ))}
-      </div>
-      <p className="term-note">
-        Bu yalnızca bir simülasyon; gerçek anahtarlar, dosya değişiklikleri ve checkpoint’ler
-        bilgisayarındaki <code>kabuk.py</code> ile olur.
-      </p>
-        </div>
-        <aside className="term-side" aria-label="Komut ipuçları">
-          <div className="term-tip">
-            <span className="term-tip-icon"><Play size={16} /></span>
-            <div>
-              <strong>run "görev" --mode pipeline</strong>
-              <p>Ajanları sırayla çalıştırır: Coder yamayı yazar, Tester kanıtı koşar.</p>
-            </div>
-          </div>
-          <div className="term-tip">
-            <span className="term-tip-icon"><Bot size={16} /></span>
-            <div>
-              <strong>agents list</strong>
-              <p>Rolleri, yetkilerini ve hangi koşulda devreye gireceklerini gösterir.</p>
-            </div>
-          </div>
-          <div className="term-tip">
-            <span className="term-tip-icon"><KeyRound size={16} /></span>
-            <div>
-              <strong>pool list</strong>
-              <p>Anahtar rotasyonunu ve cooldown durumunu raporlar.</p>
-            </div>
-          </div>
-          <div className="term-tip">
-            <span className="term-tip-icon"><GitBranch size={16} /></span>
-            <div>
-              <strong>checkpoint create</strong>
-              <p>HANDOFF.md + git diff snapshot’ını kaydeder; rollback önce ters yamayı denetler.</p>
-            </div>
-          </div>
-        </aside>
-      </div>
-    </Reveal>
   );
 }
 
@@ -1427,7 +632,7 @@ DOSYA: src/index.css
   --line-soft: #171e25;
   --text: #eef2f4;
   --muted: #a4b0ba;
-  --dim: #74828e;
+  --dim: #93a3af;
   --accent: #b7ed73;
   --accent-rgb: 183, 237, 115;
   --accent-ink: #17230b;
@@ -1646,7 +851,6 @@ code, .eyebrow, .hero-badge { font-family: "IBM Plex Mono", ui-monospace, monosp
 .play-btn { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--muted); }
 .play-btn:hover { color: var(--accent); border-color: #3d4a55; }
 .demo-foot-label { color: var(--dim); font-size: 13px; }
-.demo-send { display: grid; place-items: center; width: 36px; height: 36px; margin-left: auto; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
 
 /* ---------- Sağlayıcı şeridi ---------- */
 .marquee { overflow: hidden; padding: 20px 0; border-block: 1px solid var(--line-soft); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
@@ -2003,11 +1207,6 @@ code, .eyebrow, .hero-badge { font-family: "IBM Plex Mono", ui-monospace, monosp
    Cilalama turu — animasyon, yerleşim ve görünüm iyileştirmeleri
    ============================================================ */
 
-/* Film greni: tüm sayfanın üstünde çok hafif doku */
-body::before {
-  content: ""; position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0.028;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
-}
 
 /* Kaydırma çubuğu */
 html { scrollbar-width: thin; scrollbar-color: #2b353e var(--bg); }
@@ -2062,19 +1261,6 @@ html { scrollbar-width: thin; scrollbar-color: #2b353e var(--bg); }
   background: linear-gradient(90deg, var(--accent), var(--cyan)); transform-origin: left;
 }
 
-/* Aurora lekeleri (hero arka planı) */
-.hero-glow::before, .hero-glow::after {
-  content: ""; position: absolute; border-radius: 50%; filter: blur(70px);
-}
-.hero-glow::before {
-  width: 480px; height: 480px; left: -130px; top: -170px;
-  background: rgba(var(--accent-rgb), 0.13); animation: drift 15s ease-in-out infinite alternate;
-}
-.hero-glow::after {
-  width: 420px; height: 420px; right: -110px; bottom: -190px;
-  background: rgba(110, 231, 255, 0.09); animation: drift 19s ease-in-out infinite alternate-reverse;
-}
-@keyframes drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(70px, 50px) scale(1.12); } }
 
 /* Demo penceresinde üst ışık çizgisi + yüzen rozetler */
 .demo-window { position: relative; }
@@ -2082,19 +1268,6 @@ html { scrollbar-width: thin; scrollbar-color: #2b353e var(--bg); }
   content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 2;
   background: linear-gradient(90deg, transparent, var(--accent), var(--cyan), transparent); opacity: 0.85;
 }
-.demo-float-wrap { position: relative; }
-.float-chip {
-  position: absolute; z-index: 3; display: inline-flex; align-items: center; gap: 7px;
-  padding: 9px 15px; border-radius: 999px; border: 1px solid rgba(var(--accent-rgb), 0.5);
-  background: rgba(10, 13, 16, 0.92); color: var(--accent);
-  font-family: "IBM Plex Mono", monospace; font-size: 12.5px; font-weight: 600;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5); backdrop-filter: blur(6px);
-}
-.chip-exit { top: -17px; right: 22px; transform: rotate(2.5deg); animation: floaty 4.5s ease-in-out infinite alternate; }
-.chip-cp { bottom: -17px; left: -14px; color: var(--text); transform: rotate(-2deg); animation: floaty 5.5s ease-in-out infinite alternate-reverse; }
-.chip-cp svg { color: var(--accent); }
-@keyframes floaty { from { translate: 0 0; } to { translate: 0 -9px; } }
-@media (max-width: 900px) { .float-chip { display: none; } }
 
 /* Özellik ızgarasında kademeli yerleşim (yalnızca geniş ekran) */
 @media (min-width: 1081px) {
@@ -2143,7 +1316,103 @@ html { scrollbar-width: thin; scrollbar-color: #2b353e var(--bg); }
 .section-alt { background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.028), transparent 45%), rgba(255, 255, 255, 0.012); }
 
 @media (prefers-reduced-motion: reduce) {
-  .float-chip, .hero-glow::before, .hero-glow::after, .term-line, .theme-dot.active { animation: none !important; }
+  .term-line, .theme-dot.active { animation: none !important; }
+}
+
+/* ============================================================
+   Demo görev girişi + diff onay akışı + sağlayıcı kopyalama
+   ============================================================ */
+.demo-foot { flex-direction: column; align-items: stretch; gap: 12px; }
+.demo-prompt {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 6px 6px 16px; border: 1px solid var(--line); border-radius: 12px; background: #0a0d0f;
+  transition: border-color 0.2s;
+}
+.demo-prompt:focus-within { border-color: rgba(var(--accent-rgb), 0.55); }
+.demo-prompt input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+  color: var(--text); font-size: 14.5px;
+}
+.demo-prompt input::placeholder { color: var(--dim); }
+.demo-send-btn {
+  display: grid; place-items: center; width: 38px; height: 38px; flex: none;
+  border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); cursor: pointer;
+  transition: filter 0.15s, opacity 0.15s, transform 0.15s;
+}
+.demo-send-btn:hover:not(:disabled) { filter: brightness(1.08); }
+.demo-send-btn:active:not(:disabled) { transform: scale(0.94); }
+.demo-send-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.demo-controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.demo-reset {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px;
+  border: 1px solid var(--line); border-radius: 999px; background: transparent;
+  color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.demo-reset:hover { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.5); }
+
+/* Diff onay / geri al */
+.block-diff header { flex-wrap: wrap; }
+.diff-badge {
+  margin-left: auto; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--muted);
+  font-size: 11.5px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
+}
+.diff-badge.db-approved { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.5); background: rgba(var(--accent-rgb), 0.08); }
+.diff-badge.db-rejected { color: var(--amber); border-color: rgba(251, 191, 36, 0.5); background: rgba(251, 191, 36, 0.07); }
+.diff-badge.db-rolled { color: var(--cyan); border-color: rgba(110, 231, 255, 0.45); background: rgba(110, 231, 255, 0.07); }
+.diff-actions {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 12px 14px; border-top: 1px solid var(--line-soft); background: #0a0c0e;
+}
+.diff-btn {
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+  color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: filter 0.15s, background 0.15s, border-color 0.15s, transform 0.15s;
+}
+.diff-btn:active { transform: scale(0.96); }
+.diff-approve { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.diff-approve:hover { filter: brightness(1.08); }
+.diff-reject { color: var(--amber); border-color: rgba(251, 191, 36, 0.45); }
+.diff-reject:hover { background: rgba(251, 191, 36, 0.08); }
+.diff-rollback { color: var(--cyan); border-color: rgba(110, 231, 255, 0.4); }
+.diff-rollback:hover { background: rgba(110, 231, 255, 0.08); }
+.diff-note { color: var(--muted); font-size: 13px; }
+.block-diff.is-rolled pre { opacity: 0.5; }
+.block-diff.is-rolled .diff-add { text-decoration: line-through; }
+.block-diff.is-rejected pre { opacity: 0.55; }
+
+/* Sağlayıcı alt bilgi + config kopyalama */
+.provider-foot { display: grid; gap: 12px; }
+.provider-copy {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: 100%;
+  padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; background: transparent;
+  color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s, transform 0.15s;
+}
+.provider-copy:hover { border-color: rgba(var(--accent-rgb), 0.5); color: var(--accent); }
+.provider-copy:active { transform: scale(0.97); }
+.provider-copy.copied { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.55); background: rgba(var(--accent-rgb), 0.08); }
+
+/* HANDOFF önizleme kartı (terminalin yanında) */
+.term-handoff {
+  padding: 18px; border: 1px solid rgba(var(--accent-rgb), 0.35); border-left: 3px solid var(--accent);
+  border-radius: 12px; background: rgba(var(--accent-rgb), 0.04);
+}
+.term-handoff header { display: flex; align-items: center; gap: 9px; color: var(--accent); margin-bottom: 6px; }
+.term-handoff header strong { font-family: "IBM Plex Mono", monospace; font-size: 13.5px; }
+.term-handoff header span { margin-left: auto; color: var(--dim); font-size: 12px; }
+.term-handoff p { margin: 7px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.term-handoff p span { color: var(--dim); font-weight: 600; }
+
+/* Mobil taşma korumaları */
+.term-line, .demo-block p, .fixture-rows code { overflow-wrap: anywhere; }
+.term-chips .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+@media (max-width: 720px) {
+  .fixture-rows > div { grid-template-columns: 72px 1fr; padding: 13px 14px; }
+  .demo-prompt { padding-left: 12px; }
+  .demo-controls { gap: 10px; }
 }
 
 ========================================================================
@@ -2159,21 +1428,1115 @@ DOSYA: src/components/PackageModal.tsx
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Download, FileCode2, Search, X } from 'lucide-react';
-import { formatBytes, packageBytes, packageFiles, sourceBytes, type PackageKind } from '../download/files';
+import { checkSourceManifest, formatBytes, packageBytes, packageFiles, sourceBytes, type PackageKind } from '../download/files';
 
 export default function PackageModal({ kind, onClose, onDownload, busy }: { kind: PackageKind | null; onClose: () => void; onDownload: (kind: PackageKind) => void; busy: boolean }) {
   const [query, setQuery] = useState('');
   const reduceMotion = useReducedMotion();
   const files = useMemo(() => kind ? packageFiles(kind) : [], [kind]);
   const filtered = files.filter((item) => item.path.toLocaleLowerCase('tr-TR').includes(query.toLocaleLowerCase('tr-TR')));
+  const missing = kind ? checkSourceManifest(kind).missing : [];
   return <AnimatePresence>{kind && <motion.div className="package-modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <motion.section role="dialog" aria-modal="true" aria-label="Paket içeriği" className="package-modal" initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 24, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12 }}>
       <header className="package-modal-header"><div><p className="eyebrow">GERÇEK ZIP MANİFESTİ</p><h2>{kind === 'desktop' ? 'Coderlost Desktop' : 'Coderlost CLI'}</h2><p>{files.length} kaynak dosya · {formatBytes(packageBytes(kind))} sıkıştırılmamış içerik</p></div><button type="button" className="round-icon" onClick={onClose} aria-label="Kapat"><X size={18} /></button></header>
-      <div className="package-search"><Search size={15} /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Dosya yolunda ara…" /><span>{filtered.length}</span></div>
+      <div className="package-search"><Search size={15} /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Dosya yolunda ara…" aria-label="Paket dosyalarında ara" /><span>{filtered.length}</span></div>
       <div className="package-file-list">{filtered.map((item) => <div className="package-file" key={item.path}><FileCode2 size={14} /><code>{item.path}</code><span>{formatBytes(sourceBytes(item))}</span></div>)}</div>
-      <footer className="package-modal-footer"><p>Secret, node_modules, .venv ve build çıktıları yok.</p><button type="button" className="download-button compact" disabled={busy} onClick={() => onDownload(kind)}><Download size={15} />{busy ? 'ZIP hazırlanıyor' : 'Bu paketi indir'}</button></footer>
+      <footer className="package-modal-footer"><p>{missing.length > 0 ? `Uyarı: ${missing.length} dosya kaynakta bulunamadı ve boş bırakıldı (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}).` : 'Secret, node_modules, .venv ve build çıktıları yok.'}</p><button type="button" className="download-button compact" disabled={busy} onClick={() => onDownload(kind)}><Download size={15} />{busy ? 'ZIP hazırlanıyor' : 'Bu paketi indir'}</button></footer>
     </motion.section>
   </motion.div>}</AnimatePresence>;
+}
+
+========================================================================
+DOSYA: src/components/Reveal.tsx
+========================================================================
+
+import { useEffect, useRef, useState } from 'react';
+import { motion, useInView, useReducedMotion } from 'framer-motion';
+
+/** Görünüme girince yumuşakça beliren sarmalayıcı. */
+export function Reveal({ children, delay = 0, className }: { children: React.ReactNode; delay?: number; className?: string }) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.div
+      className={className}
+      initial={reduce ? false : { opacity: 0, y: 28, filter: 'blur(6px)' }}
+      whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+      viewport={{ once: true, margin: '-60px' }}
+      transition={{ duration: 0.7, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/** Görünüme girince hedef sayıya sayan sayaç. */
+export function CountUp({ value }: { value: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const inView = useInView(ref, { once: true, margin: '-40px' });
+  const reduce = useReducedMotion();
+  const [n, setN] = useState(reduce ? value : 0);
+  useEffect(() => {
+    if (!inView || reduce) { setN(value); return; }
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - t0) / 1100);
+      setN(Math.round(value * (1 - Math.pow(1 - progress, 3))));
+      if (progress < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [inView, value, reduce]);
+  return <span ref={ref}>{n}</span>;
+}
+
+/** Bölüm başlığı: üst bilgi + başlık + animasyonlu vurgu çizgisi. */
+export function SectionHead({ eyebrow, title, sub }: { eyebrow: string; title: React.ReactNode; sub?: string }) {
+  const reduce = useReducedMotion();
+  return (
+    <Reveal className="section-head">
+      <p className="eyebrow">{eyebrow}</p>
+      <h2>{title}</h2>
+      <motion.span
+        className="head-rule"
+        initial={reduce ? false : { scaleX: 0 }}
+        whileInView={{ scaleX: 1 }}
+        viewport={{ once: true }}
+        transition={{ duration: 0.8, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
+      />
+      {sub && <p className="section-sub">{sub}</p>}
+    </Reveal>
+  );
+}
+
+========================================================================
+DOSYA: src/components/DemoWindow.tsx
+========================================================================
+
+import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import {
+  ArrowUp, Check, CheckCircle2, FileDiff, Pause, Play, RotateCcw, Terminal, X, Zap,
+} from 'lucide-react';
+
+/* ------------------------------------------------------------------ */
+/*  Demo verileri                                                      */
+/* ------------------------------------------------------------------ */
+
+type AgentId = 'coder' | 'tester' | 'debugger' | 'helper';
+type AgentState = 'active' | 'done' | 'idle';
+type DemoMode = 'single' | 'multi';
+export type DiffApproval = 'pending' | 'approved' | 'rejected';
+
+const AGENTS: { id: AgentId; name: string; file: string }[] = [
+  { id: 'coder', name: 'Coder', file: 'src/auth/token.ts' },
+  { id: 'tester', name: 'Tester', file: 'tests/auth.test.ts' },
+  { id: 'debugger', name: 'Debugger', file: 'src/auth/session.ts' },
+  { id: 'helper', name: 'Helper', file: 'docs/auth.md' },
+];
+
+type DemoBlock =
+  | { kind: 'user'; body: string }
+  | { kind: 'note'; agent: string; status: string; body: string }
+  | { kind: 'diff' }
+  | { kind: 'terminal'; command: string; result: string }
+  | { kind: 'done'; body: string };
+
+type DemoStep = { states: Record<AgentId, AgentState>; blocks: DemoBlock[] };
+
+const USER_ASK = 'auth akışındaki hatayı düzelt ve testi yeşil yap';
+
+/** NOT: `done` bloklarının metni bilinçli olarak "Hepsi bitti." ile başlar. */
+const DEMOS: Record<DemoMode, DemoStep[]> = {
+  single: [
+    {
+      states: { coder: 'active', tester: 'idle', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'working', body: 'next: src/auth/token.ts · token süresini inceliyorum' },
+      ],
+    },
+    {
+      states: { coder: 'active', tester: 'idle', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'need_tool', body: 'files: [patch] src/auth/token.ts:42-48' },
+        { kind: 'diff' },
+      ],
+    },
+    {
+      states: { coder: 'done', tester: 'idle', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'done', body: 'next: pytest tests/auth.test.ts' },
+        { kind: 'diff' },
+        { kind: 'terminal', command: 'pytest tests/auth.test.ts', result: 'exit=0 · 12 passed' },
+      ],
+    },
+    {
+      states: { coder: 'done', tester: 'done', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'done', body: 'next: pytest tests/auth.test.ts' },
+        { kind: 'diff' },
+        { kind: 'terminal', command: 'pytest tests/auth.test.ts', result: 'exit=0 · 12 passed' },
+        { kind: 'done', body: 'Hepsi bitti. Checkpoint kaydedildi · HANDOFF.md güncellendi' },
+      ],
+    },
+  ],
+  multi: [
+    {
+      states: { coder: 'active', tester: 'idle', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'working', body: 'next: src/auth/token.ts · kök nedeni buldum' },
+      ],
+    },
+    {
+      states: { coder: 'done', tester: 'active', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'done', body: 'files: [patch] src/auth/token.ts:42-48' },
+        { kind: 'diff' },
+        { kind: 'note', agent: 'Tester', status: 'testing', body: 'next: pytest tests/auth.test.ts' },
+      ],
+    },
+    {
+      states: { coder: 'done', tester: 'active', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'done', body: 'files: [patch] src/auth/token.ts:42-48' },
+        { kind: 'diff' },
+        { kind: 'note', agent: 'Tester', status: 'testing', body: 'next: pytest tests/auth.test.ts' },
+        { kind: 'terminal', command: 'pytest tests/auth.test.ts -q', result: 'exit=0 · 12 passed' },
+      ],
+    },
+    {
+      states: { coder: 'done', tester: 'done', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'done', body: 'files: [patch] src/auth/token.ts:42-48' },
+        { kind: 'diff' },
+        { kind: 'terminal', command: 'pytest tests/auth.test.ts -q', result: 'exit=0 · 12 passed' },
+        { kind: 'done', body: 'Hepsi bitti. Pipeline tamam · checkpoint + state.json atomik yazıldı' },
+      ],
+    },
+  ],
+};
+
+/** Kullanıcının görevini, seçili modun adımlarındaki kullanıcı bloğuna işler. */
+function buildSteps(mode: DemoMode, task: string): DemoStep[] {
+  return DEMOS[mode].map((step) => ({
+    states: { ...step.states },
+    blocks: step.blocks.map((block) => (block.kind === 'user' ? { ...block, body: task } : block)),
+  }));
+}
+
+/* ------------------------------------------------------------------ */
+/*  Demo penceresi                                                     */
+/* ------------------------------------------------------------------ */
+
+export default function DemoWindow() {
+  const reduceMotion = useReducedMotion();
+  const [mode, setMode] = useState<DemoMode>('multi');
+  const [customTask, setCustomTask] = useState<string | null>(null);
+  const [input, setInput] = useState('');
+  const [step, setStep] = useState(0);
+  const [playing, setPlaying] = useState(!reduceMotion);
+  const [approval, setApproval] = useState<DiffApproval>('pending');
+  const [rolledBack, setRolledBack] = useState(false);
+  const [tilt, setTilt] = useState({ x: 0, y: 0 });
+
+  const steps = useMemo(() => buildSteps(mode, customTask ?? USER_ASK), [mode, customTask]);
+  const currentIndex = Math.min(step, steps.length - 1);
+  const current = steps[currentIndex];
+  const atEnd = currentIndex >= steps.length - 1;
+  const finished = Boolean(customTask && atEnd && !playing);
+
+  useEffect(() => { setPlaying(!reduceMotion); }, [reduceMotion]);
+
+  /* Otomatik oynatma: önceden yazılmış demo döngü kurar;
+     kullanıcının kendi görevi son adımda durur ve "Hepsi bitti." kartı kalır. */
+  useEffect(() => {
+    if (!playing) return;
+    if (customTask && atEnd) { setPlaying(false); return; }
+    const timer = window.setInterval(() => {
+      setStep(currentIndex >= steps.length - 1 ? 0 : currentIndex + 1);
+    }, 2600);
+    return () => window.clearInterval(timer);
+  }, [playing, customTask, currentIndex, atEnd, steps.length]);
+
+  const resetFlow = () => { setStep(0); setApproval('pending'); setRolledBack(false); };
+
+  const selectMode = (next: DemoMode) => {
+    setMode(next);
+    resetFlow();
+  };
+
+  const submitTask = (event: React.FormEvent) => {
+    event.preventDefault();
+    const task = input.trim().replace(/\s+/g, ' ').slice(0, 120);
+    if (!task) return;
+    setCustomTask(task);
+    setInput('');
+    resetFlow();
+    setPlaying(true);
+  };
+
+  const resetDemo = () => {
+    setCustomTask(null);
+    setInput('');
+    resetFlow();
+    setPlaying(!reduceMotion);
+  };
+
+  const togglePlay = () => {
+    if (!playing && customTask && atEnd) { setStep(0); setPlaying(true); return; }
+    setPlaying((v) => !v);
+  };
+
+  const onTilt = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (reduceMotion) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const px = (event.clientX - rect.left) / rect.width - 0.5;
+    const py = (event.clientY - rect.top) / rect.height - 0.5;
+    setTilt({ x: -py * 5, y: px * 7 });
+  };
+
+  /* Onay/geri-al kararını sonraki bloklara tutarlı yansıt:
+     patch reddedildiyse test "geçti" sayılmaz, bitiş kartı da "Hepsi bitti." olmaz. */
+  const effectiveBlocks: DemoBlock[] = current.blocks.map((block) => {
+    if (approval === 'rejected' && block.kind === 'terminal') {
+      return { ...block, result: 'atlandı · patch onaylanmadı' };
+    }
+    if (approval === 'rejected' && block.kind === 'done') {
+      return { kind: 'note', agent: 'Sistem', status: 'blocked', body: 'Hepsi bitmedi: patch reddedildi, değişiklik uygulanmadı.' };
+    }
+    if (rolledBack && block.kind === 'terminal') {
+      return { ...block, result: 'exit=0 · patch sonra geri alındı' };
+    }
+    if (rolledBack && block.kind === 'done') {
+      return { ...block, body: 'Hepsi bitti. Patch geri alındı; checkpoint önceki durumunda.' };
+    }
+    return block;
+  });
+
+  return (
+    <div
+      className="demo-window" id="demo"
+      onMouseMove={onTilt}
+      onMouseLeave={() => setTilt({ x: 0, y: 0 })}
+      style={{
+        transform: `perspective(1200px) rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
+        transition: 'transform 0.18s ease-out',
+      }}
+    >
+      <div className="demo-topbar">
+        <span className="demo-brand">&gt;_ Coderlost</span>
+        <span className="demo-model"><Zap size={13} /> arena-auto</span>
+        <span className="live-dot" />
+      </div>
+
+      <div className="demo-body">
+        <aside className="demo-agents" aria-label="Ajan durumu">
+          <header>Ajanlar</header>
+          {AGENTS.map((agent) => {
+            const state = current.states[agent.id];
+            return (
+              <div className={`agent-row state-${state}`} key={agent.id}>
+                <span className="agent-state">
+                  {state === 'done' ? <Check size={12} /> : state === 'active' ? <span className="spinner" /> : <span className="idle-dot" />}
+                </span>
+                <span className="agent-meta">
+                  <strong>{agent.name}</strong>
+                  <code>{agent.file}</code>
+                </span>
+                {state === 'active' && <span className="agent-wave" aria-hidden="true"><i /><i /><i /></span>}
+              </div>
+            );
+          })}
+        </aside>
+
+        <div className="demo-main">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={`${mode}|${customTask ?? 'demo'}|${currentIndex}`}
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.3 }}
+            >
+              {effectiveBlocks.map((block, i) => (
+                <DemoBlockView
+                  key={i}
+                  block={block}
+                  approval={approval}
+                  rolledBack={rolledBack}
+                  onApprove={() => { setApproval('approved'); setRolledBack(false); }}
+                  onReject={() => { setApproval('rejected'); setRolledBack(false); }}
+                  onToggleRollback={() => setRolledBack((v) => !v)}
+                  onResetApproval={() => { setApproval('pending'); setRolledBack(false); }}
+                />
+              ))}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
+
+      <div className="demo-progress" aria-hidden="true">
+        {steps.map((_, i) => (
+          <span
+            key={i}
+            className={`seg ${i < currentIndex || (finished && i === currentIndex) ? 'done' : ''} ${i === currentIndex && !finished ? 'active' : ''}`}
+          >
+            <i style={i === currentIndex ? { animationPlayState: playing ? 'running' : 'paused' } : undefined} />
+          </span>
+        ))}
+      </div>
+
+      <div className="demo-foot">
+        <form className="demo-prompt" onSubmit={submitTask}>
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            maxLength={120}
+            placeholder="Bir görev yaz, çalıştır…"
+            aria-label="Demo görevi"
+          />
+          <button
+            type="submit"
+            className="demo-send-btn"
+            disabled={!input.trim()}
+            aria-label="Görevi çalıştır"
+          >
+            <ArrowUp size={16} />
+          </button>
+        </form>
+
+        <div className="demo-controls">
+          <div className="mode-switch" role="group" aria-label="Demo kipi">
+            <button type="button" className={mode === 'single' ? 'active' : ''} onClick={() => selectMode('single')} aria-pressed={mode === 'single'}>Single</button>
+            <button type="button" className={mode === 'multi' ? 'active' : ''} onClick={() => selectMode('multi')} aria-pressed={mode === 'multi'}>Multi</button>
+          </div>
+
+          <div className="demo-dots" role="group" aria-label="Demo adımı">
+            {steps.map((_, i) => (
+              <button
+                type="button" key={i}
+                className={`demo-dot ${i === currentIndex ? 'active' : ''}`}
+                onClick={() => setStep(i)}
+                aria-label={`${i + 1}. adım`}
+              />
+            ))}
+          </div>
+
+          <button
+            type="button" className="play-btn"
+            onClick={togglePlay}
+            aria-label={playing ? 'Demoyu duraklat' : 'Demoyu oynat'}
+          >
+            {playing ? <Pause size={14} /> : <Play size={14} />}
+          </button>
+
+          <span className="demo-foot-label">
+            {customTask ? 'Senin görevin' : mode === 'single' ? 'Coder' : 'Pipeline · 4 ajan'}
+          </span>
+
+          {customTask && (
+            <button type="button" className="demo-reset" onClick={resetDemo}>
+              <RotateCcw size={13} /> Demo senaryosu
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function DemoBlockView({
+  block, approval, rolledBack, onApprove, onReject, onToggleRollback, onResetApproval,
+}: {
+  block: DemoBlock;
+  approval: DiffApproval;
+  rolledBack: boolean;
+  onApprove: () => void;
+  onReject: () => void;
+  onToggleRollback: () => void;
+  onResetApproval: () => void;
+}) {
+  if (block.kind === 'user') {
+    return (
+      <div className="demo-block block-user">
+        <span>sen</span>
+        <p>{block.body}</p>
+      </div>
+    );
+  }
+  if (block.kind === 'note') {
+    return (
+      <div className="demo-block block-note">
+        <span>{block.agent}</span>
+        <code>status: {block.status}</code>
+        <p>{block.body}</p>
+      </div>
+    );
+  }
+  if (block.kind === 'diff') {
+    const badgeText = rolledBack ? 'geri alındı' : approval === 'approved' ? 'onaylandı · uygulandı' : approval === 'rejected' ? 'reddedildi' : 'onay bekliyor';
+    const badgeClass = rolledBack ? 'db-rolled' : `db-${approval}`;
+    return (
+      <div className={`demo-block block-diff ${approval === 'rejected' ? 'is-rejected' : ''} ${rolledBack ? 'is-rolled' : ''}`}>
+        <header>
+          <FileDiff size={13} /> src/auth/token.ts
+          <span className={`diff-badge ${badgeClass}`}>{badgeText}</span>
+        </header>
+        <pre>
+          <span className="diff-ctx">@@ -42,7 +42,7 @@</span>{'\n'}
+          <span className="diff-del">- const ttl = 60</span>{'\n'}
+          <span className="diff-add">+ const ttl = 60 * 60</span>{'\n'}
+          <span className="diff-ctx">  return sign(payload, ttl)</span>
+        </pre>
+        <div className="diff-actions">
+          {approval === 'pending' && (
+            <>
+              <button type="button" className="diff-btn diff-approve" onClick={onApprove}><Check size={13} /> Onayla</button>
+              <button type="button" className="diff-btn diff-reject" onClick={onReject}><X size={13} /> Reddet</button>
+            </>
+          )}
+          {approval === 'approved' && !rolledBack && (
+            <>
+              <span className="diff-note">Patch uygulandı.</span>
+              <button type="button" className="diff-btn diff-rollback" onClick={onToggleRollback}><RotateCcw size={13} /> Geri al</button>
+            </>
+          )}
+          {approval === 'approved' && rolledBack && (
+            <>
+              <span className="diff-note">Patch geri alındı.</span>
+              <button type="button" className="diff-btn diff-approve" onClick={onToggleRollback}><Check size={13} /> Yeniden uygula</button>
+            </>
+          )}
+          {approval === 'rejected' && (
+            <>
+              <span className="diff-note">Patch uygulanmadı.</span>
+              <button type="button" className="diff-btn diff-rollback" onClick={onResetApproval}><RotateCcw size={13} /> Kararı sıfırla</button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+  if (block.kind === 'terminal') {
+    return (
+      <div className="demo-block block-terminal">
+        <code><Terminal size={13} /> {block.command}</code>
+        <strong>{block.result}</strong>
+      </div>
+    );
+  }
+  return (
+    <div className="demo-block block-done" role="status">
+      <CheckCircle2 size={16} />
+      <p>{block.body}</p>
+    </div>
+  );
+}
+
+========================================================================
+DOSYA: src/components/SystemTabs.tsx
+========================================================================
+
+import { useState } from 'react';
+import {
+  ArrowRight, Check, CheckCircle2, GitBranch, Layers, RotateCcw, ShieldCheck, X,
+} from 'lucide-react';
+import { Reveal } from './Reveal';
+
+type SystemTabId = 'fixture' | 'approval' | 'checkpoint';
+
+const SYSTEM_TABS: { id: SystemTabId; icon: typeof Layers; title: string; heading: string; text: string }[] = [
+  {
+    id: 'fixture', icon: Layers,
+    title: 'Durum fişi', heading: 'Sohbet yok, sadece kanıt var.',
+    text: 'Her ajan çıktısı status / files / error / next alanlı kısa bir JSON fişine zorlanır. Tester, güncel exit=0 kanıtı olmadan “geçti” diyemez; Debugger kök nedeni açıklamadan yama isteyemez.',
+  },
+  {
+    id: 'approval', icon: ShieldCheck,
+    title: 'Onay kontrolü', heading: 'Komut kendi kendine koşmaz.',
+    text: 'Shell, dosya yazma ve workspace dışı okuma onay ister. Patch hedef metni tam bir kez bulmak zorundadır; belirsiz patch uygulanmaz.',
+  },
+  {
+    id: 'checkpoint', icon: GitBranch,
+    title: 'Checkpoint', heading: 'Yarıda kes, kaldığın yerden sür.',
+    text: 'HANDOFF.md ve state.json her adımda atomik güncellenir. Ctrl+C bile stopped durumunu ve son bağlamı kaydeder; resume bitenleri ve açık hataları korur.',
+  },
+];
+
+export default function SystemTabs() {
+  const [tab, setTab] = useState<SystemTabId>('fixture');
+  const [approvalState, setApprovalState] = useState<'pending' | 'approved' | 'rejected'>('pending');
+  const active = SYSTEM_TABS.find((t) => t.id === tab) ?? SYSTEM_TABS[0];
+
+  return (
+    <div className="system-layout">
+      <Reveal>
+        <div className="system-tabs" role="group" aria-label="Sistem mekanizmaları">
+          {SYSTEM_TABS.map((t) => (
+            <button
+              key={t.id} type="button" aria-pressed={tab === t.id}
+              className={`system-tab ${tab === t.id ? 'active' : ''}`}
+              onClick={() => { setTab(t.id); if (t.id === 'approval') setApprovalState('pending'); }}
+            >
+              <t.icon size={18} />
+              <span><strong>{t.title}</strong><small>{t.heading}</small></span>
+              <ArrowRight size={15} className="system-tab-arrow" />
+            </button>
+          ))}
+        </div>
+      </Reveal>
+
+      <Reveal delay={0.08}>
+        <div className="system-panel" aria-label={active.heading}>
+          <h3>{active.heading}</h3>
+          <p>{active.text}</p>
+          {tab === 'fixture' && (
+            <div className="fixture-rows">
+              <div><span>status</span><strong>working</strong></div>
+              <div><span>files</span><code>src/auth/token.ts:42-48</code></div>
+              <div><span>error</span><code>TokenExpired</code></div>
+              <div><span>next</span><code>pytest tests/auth.test.ts</code></div>
+            </div>
+          )}
+          {tab === 'approval' && (
+            <div className="approval-card">
+              <header>
+                <ShieldCheck size={17} />
+                <code>npm test</code>
+                <span className="badge">workspace içi</span>
+                <span className="badge badge-warn">komut onayı</span>
+              </header>
+              <p>Komut, test paketinizi çalıştıracak. Sonuç ve exit kodu durum fişine kanıt olarak yazılacak.</p>
+              {approvalState === 'pending' ? (
+                <div className="approval-actions">
+                  <button type="button" className="btn-primary btn-sm" onClick={() => setApprovalState('approved')}>
+                    <Check size={15} /> Onayla ve çalıştır
+                  </button>
+                  <button type="button" className="btn-secondary btn-sm" onClick={() => setApprovalState('rejected')}>
+                    <X size={15} /> Reddet
+                  </button>
+                </div>
+              ) : (
+                <div className={`approval-result ${approvalState}`}>
+                  {approvalState === 'approved'
+                    ? <><CheckCircle2 size={16} /> Onaylandı — komut koşar, sonuç fişe yazılır.</>
+                    : <><RotateCcw size={16} /> Reddedildi — hiçbir şey değişmez, ajan bilgilendirilir.</>}
+                  <button type="button" className="btn-ghost btn-sm" onClick={() => setApprovalState('pending')}>Sıfırla</button>
+                </div>
+              )}
+            </div>
+          )}
+          {tab === 'checkpoint' && (
+            <ul className="checkpoint-list">
+              <li><code>state.json</code><span>atomik durum kaydı</span></li>
+              <li><code>HANDOFF.md</code><span>hedef · bitenler · açık hatalar · sıradaki adım</span></li>
+              <li><code>git.diff</code><span>rollback öncesi doğrulanır</span></li>
+              <li><code>git-status.txt</code><span>çalışma ağacı özeti</span></li>
+            </ul>
+          )}
+        </div>
+      </Reveal>
+    </div>
+  );
+}
+
+========================================================================
+DOSYA: src/components/ProvidersExplorer.tsx
+========================================================================
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { Check, Clipboard, Cpu, KeyRound, Search } from 'lucide-react';
+import { Reveal } from './Reveal';
+import { copyText } from '../download/download';
+
+export type ProviderInfo = {
+  id: string;
+  name: string;
+  kind: 'cloud' | 'local';
+  endpoint: string;
+  exampleModel: string;
+};
+
+/** ID'ler core/config.py'daki yerleşik katalogla aynıdır. */
+export const PROVIDERS: ProviderInfo[] = [
+  { id: 'groq', name: 'Groq', kind: 'cloud', endpoint: '/openai/v1', exampleModel: 'llama-3.3-70b-versatile' },
+  { id: 'openrouter', name: 'OpenRouter', kind: 'cloud', endpoint: '/api/v1', exampleModel: 'openai/gpt-4o-mini' },
+  { id: 'gemini', name: 'Google Gemini', kind: 'cloud', endpoint: 'OpenAI uyumlu', exampleModel: 'gemini-1.5-flash' },
+  { id: 'openai', name: 'OpenAI', kind: 'cloud', endpoint: '/v1', exampleModel: 'gpt-4o-mini' },
+  { id: 'anthropic', name: 'Anthropic', kind: 'cloud', endpoint: 'Native /v1/messages', exampleModel: 'claude-sonnet-4' },
+  { id: 'deepseek', name: 'DeepSeek', kind: 'cloud', endpoint: '/v1', exampleModel: 'deepseek-chat' },
+  { id: 'mistral', name: 'Mistral', kind: 'cloud', endpoint: '/v1', exampleModel: 'mistral-large-latest' },
+  { id: 'cohere', name: 'Cohere', kind: 'cloud', endpoint: '/compatibility/v1', exampleModel: 'command-r-plus' },
+  { id: 'together', name: 'Together AI', kind: 'cloud', endpoint: '/v1', exampleModel: 'meta-llama/Llama-3.3-70B-Instruct-Turbo' },
+  { id: 'fireworks', name: 'Fireworks AI', kind: 'cloud', endpoint: '/inference/v1', exampleModel: 'accounts/fireworks/models/llama-v3p3-70b-instruct' },
+  { id: 'huggingface', name: 'Hugging Face', kind: 'cloud', endpoint: 'Router /v1', exampleModel: 'meta-llama/Llama-3.3-70B-Instruct' },
+  { id: 'nvidia', name: 'NVIDIA NIM', kind: 'cloud', endpoint: '/v1', exampleModel: 'meta/llama-3.3-70b-instruct' },
+  { id: 'ollama', name: 'Ollama', kind: 'local', endpoint: '127.0.0.1:11434/v1', exampleModel: 'llama3.1:8b' },
+  { id: 'lmstudio', name: 'LM Studio', kind: 'local', endpoint: '127.0.0.1:1234/v1', exampleModel: 'local-model' },
+];
+
+/** Tek tıkla kopyalanacak örnek CLI satırı (add-key'de --model zorunludur). */
+export function providerConfigLine(provider: ProviderInfo): string {
+  const keyArg = provider.kind === 'local' ? "''" : '-';
+  return `python3 kabuk.py providers add-key ${provider.id} ${keyArg} --model ${provider.exampleModel}`;
+}
+
+export default function ProvidersExplorer() {
+  const reduceMotion = useReducedMotion();
+  const [filter, setFilter] = useState<'all' | 'cloud' | 'local'>('all');
+  const [query, setQuery] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase('tr-TR');
+    return PROVIDERS.filter((p) => (filter === 'all' || p.kind === filter)
+      && (!q || `${p.name} ${p.endpoint} ${p.id}`.toLocaleLowerCase('tr-TR').includes(q)));
+  }, [filter, query]);
+
+  const cloudCount = PROVIDERS.filter((p) => p.kind === 'cloud').length;
+  const localCount = PROVIDERS.length - cloudCount;
+
+  const copyConfig = async (provider: ProviderInfo) => {
+    try {
+      await copyText(providerConfigLine(provider));
+      setCopiedId(provider.id);
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopiedId(null), 1800);
+    } catch {
+      setCopiedId(null);
+    }
+  };
+
+  return (
+    <Reveal>
+      <div className="pool-bar">
+        <div className="pool-track">
+          <motion.div
+            className="pool-seg pool-cloud"
+            initial={reduceMotion ? false : { width: 0 }}
+            whileInView={{ width: `${(cloudCount / PROVIDERS.length) * 100}%` }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+          />
+          <motion.div
+            className="pool-seg pool-local"
+            initial={reduceMotion ? false : { width: 0 }}
+            whileInView={{ width: `${(localCount / PROVIDERS.length) * 100}%` }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.9, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
+          />
+        </div>
+        <div className="pool-labels">
+          <span>{cloudCount} bulut — rotasyon + cooldown</span>
+          <span>{localCount} yerel — offline yedek</span>
+        </div>
+      </div>
+
+      <div className="providers-tools">
+        <div className="filter-row" role="group" aria-label="Sağlayıcı filtresi">
+          {([
+            { id: 'all', label: 'Tümü' },
+            { id: 'cloud', label: 'Bulut' },
+            { id: 'local', label: 'Yerel / offline' },
+          ] as const).map((f) => (
+            <button
+              key={f.id} type="button"
+              className={`chip ${filter === f.id ? 'active' : ''}`}
+              onClick={() => setFilter(f.id)} aria-pressed={filter === f.id}
+            >{f.label}</button>
+          ))}
+        </div>
+        <label className="provider-search">
+          <Search size={16} />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Sağlayıcı veya uç nokta ara…"
+            aria-label="Sağlayıcı ara"
+          />
+          <span>{visible.length}</span>
+        </label>
+      </div>
+
+      <div className="providers-grid">
+        <AnimatePresence mode="popLayout">
+          {visible.map((p) => {
+            const copied = copiedId === p.id;
+            return (
+              <motion.article
+                layout
+                key={p.name}
+                className="provider-card"
+                initial={reduceMotion ? false : { opacity: 0, scale: 0.94 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={reduceMotion ? undefined : { opacity: 0, scale: 0.94 }}
+                transition={{ duration: 0.25, ease: 'easeOut' }}
+              >
+                <header>
+                  <span className="provider-icon">{p.kind === 'local' ? <Cpu size={17} /> : <KeyRound size={17} />}</span>
+                  <strong>{p.name}</strong>
+                  <span className={`provider-kind ${p.kind === 'local' ? 'kind-local' : ''}`}>
+                    {p.kind === 'local' ? 'yerel' : 'bulut'}
+                  </span>
+                </header>
+                <div className="provider-foot">
+                  <code>{p.endpoint}</code>
+                  <button
+                    type="button"
+                    className={`provider-copy ${copied ? 'copied' : ''}`}
+                    onClick={() => void copyConfig(p)}
+                    aria-label={`${p.name} için örnek config satırını kopyala`}
+                  >
+                    {copied ? <><Check size={13} /> Kopyalandı</> : <><Clipboard size={13} /> Config kopyala</>}
+                  </button>
+                </div>
+              </motion.article>
+            );
+          })}
+        </AnimatePresence>
+        {visible.length === 0 && <p className="providers-empty">Sonuç yok — filtreyi temizleyip tekrar dene.</p>}
+      </div>
+    </Reveal>
+  );
+}
+
+========================================================================
+DOSYA: src/components/TerminalSim.tsx
+========================================================================
+
+import { useEffect, useRef, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
+import { Bot, FileText, GitBranch, KeyRound, Play } from 'lucide-react';
+import { Reveal } from './Reveal';
+
+type TermLine = { id: number; text: string; kind: 'cmd' | 'out' | 'ok' | 'err' | 'dim' };
+
+const TERM_EXAMPLES = [
+  'help',
+  'run "auth hatasını düzelt" --mode pipeline',
+  'run "yavaş sayfayı hızlandır" --mode fast',
+  'agents list',
+  'pool list',
+  'handoff',
+  'checkpoint list',
+];
+
+const DEFAULT_TASK = 'auth hatasını düzelt';
+
+/** `run` komutundan görev metnini (--mode bayrağı hariç) çıkarır. */
+function parseRunTask(command: string): string {
+  const withoutMode = command.replace(/^\s*run(?:\s+|$)/i, '').replace(/(?:^|\s+)--mode\s+\S+/i, ' ').trim();
+  const unquoted = withoutMode.replace(/^["']/, '').replace(/["']$/, '').trim().replace(/\s+/g, ' ');
+  return unquoted || DEFAULT_TASK;
+}
+
+function shortTask(task: string): string {
+  return task.length > 64 ? `${task.slice(0, 64)}…` : task;
+}
+
+export default function TerminalSim() {
+  const reduceMotion = useReducedMotion();
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const timers = useRef<number[]>([]);
+  const idRef = useRef(2);
+  const [busy, setBusy] = useState(false);
+  const [input, setInput] = useState('');
+  const [lastTask, setLastTask] = useState(DEFAULT_TASK);
+  const [lines, setLines] = useState<TermLine[]>([
+    { id: 0, text: 'Coderlost terminali — tarayıcı simülasyonu (gerçek core bilgisayarında çalışır).', kind: 'dim' },
+    { id: 1, text: "Başlamak için 'help' yaz ya da aşağıdaki örneklerden birine tıkla.", kind: 'dim' },
+  ]);
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach((t) => window.clearTimeout(t));
+  }, []);
+
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lines]);
+
+  const push = (items: { text: string; kind: TermLine['kind'] }[]) => {
+    setLines((prev) => [...prev.slice(-220), ...items.map((it) => ({ ...it, id: idRef.current++ }))]);
+  };
+
+  const schedule = (steps: { delay: number; text: string; kind: TermLine['kind'] }[]) => {
+    setBusy(true);
+    steps.forEach((s, i) => {
+      const timer = window.setTimeout(() => {
+        push([{ text: s.text, kind: s.kind }]);
+        if (i === steps.length - 1) setBusy(false);
+      }, reduceMotion ? 70 * (i + 1) : s.delay);
+      timers.current.push(timer);
+    });
+  };
+
+  const execute = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const lower = trimmed.toLowerCase();
+    if (lower === 'clear') {
+      timers.current.forEach((t) => window.clearTimeout(t));
+      timers.current = [];
+      setLines([]);
+      setBusy(false);
+      return;
+    }
+    if (busy) return;
+    push([{ text: `› ${trimmed}`, kind: 'cmd' }]);
+
+    if (lower === 'help' || lower === '--help' || lower === '-h') {
+      push([
+        { text: 'Komutlar:', kind: 'dim' },
+        { text: '  run "<görev>" [--mode fast|pipeline|handoff]   Görevi ajanlarla çalıştır', kind: 'out' },
+        { text: '  agents list                                  Roller ve yetkiler', kind: 'out' },
+        { text: '  providers list                               Sağlayıcı kataloğu (14)', kind: 'out' },
+        { text: '  pool list | pool reset                       Havuz durumu / cooldown sıfırla', kind: 'out' },
+        { text: '  handoff                                      HANDOFF.md özeti (son görev)', kind: 'out' },
+        { text: '  checkpoint list | checkpoint create          Checkpoint işlemleri', kind: 'out' },
+        { text: '  clear                                        Ekranı temizle', kind: 'out' },
+      ]);
+    } else if (/^run(\s|$)/.test(lower)) {
+      const mode = /--mode\s+(\w+)/.exec(lower)?.[1] ?? 'pipeline';
+      const task = parseRunTask(trimmed);
+      const shown = shortTask(task);
+      setLastTask(task);
+      schedule([
+        { delay: 350, text: `[runner] mode=${mode} · görev: "${shown}"`, kind: 'dim' },
+        { delay: 1000, text: `Coder   status: working → "${shown}" · files: [patch] src/auth/token.ts:42-48`, kind: 'out' },
+        { delay: 1700, text: 'Onay    npm test çalıştırılsın mı? → onaylandı (workspace içi)', kind: 'out' },
+        { delay: 2350, text: 'Tester  status: done · exit=0 · 12 passed', kind: 'ok' },
+        { delay: 2850, text: `✓ Hepsi bitti. checkpoint kaydedildi · HANDOFF güncellendi ("${shown}")`, kind: 'ok' },
+      ]);
+    } else if (lower.startsWith('agents')) {
+      push([
+        { text: '4 rol kayıtlı — sınırsız ajan eklenebilir (agents add):', kind: 'dim' },
+        { text: '● Coder     file · terminal · search          her zaman', kind: 'out' },
+        { text: '● Tester    terminal · test · search         her zaman', kind: 'out' },
+        { text: '● Debugger  file · terminal · test · search  hata olunca', kind: 'out' },
+        { text: '● Helper    search                           hata olunca', kind: 'out' },
+      ]);
+    } else if (lower.startsWith('providers')) {
+      push([
+        { text: 'Katalog: 12 bulut + 2 yerel (toplam 14)', kind: 'dim' },
+        { text: 'Bulut: Groq · OpenRouter · Gemini · OpenAI · Anthropic · DeepSeek · Mistral · Cohere · Together · Fireworks · Hugging Face · NVIDIA NIM', kind: 'out' },
+        { text: 'Yerel: Ollama (127.0.0.1:11434) · LM Studio (127.0.0.1:1234)', kind: 'out' },
+        { text: 'Özel OpenAI-uyumlu uç nokta: providers add-custom', kind: 'dim' },
+      ]);
+    } else if (lower.startsWith('pool reset')) {
+      push([{ text: 'Tüm cooldown’lar sıfırlandı. Havuz taze anahtarlarla devam ediyor.', kind: 'ok' }]);
+    } else if (lower.startsWith('pool')) {
+      push([
+        { text: 'groq        anahtar #1 hazır · #2 cooldown (Retry-After 42s)', kind: 'out' },
+        { text: 'openrouter  anahtar #1 hazır', kind: 'out' },
+        { text: 'ollama      yerel · yedek hazır (llama3.1:8b)', kind: 'ok' },
+      ]);
+    } else if (lower.startsWith('handoff')) {
+      push([
+        { text: '## HANDOFF', kind: 'dim' },
+        { text: `Hedef: ${shortTask(lastTask)}`, kind: 'out' },
+        { text: 'Bitenler: son çalıştırılan görev işlendi', kind: 'out' },
+        { text: 'Açık Hatalar: —', kind: 'out' },
+        { text: 'Sıradaki Adım: yeni görev için run yaz', kind: 'out' },
+      ]);
+    } else if (lower.startsWith('checkpoint create')) {
+      schedule([
+        { delay: 350, text: '[handoff] state.json + HANDOFF.md yazılıyor…', kind: 'dim' },
+        { delay: 950, text: '✓ git.diff ve git-status.txt snapshot’a eklendi', kind: 'out' },
+        { delay: 1400, text: `✓ checkpoint oluşturuldu: .kabuk/checkpoints/cp-sim/ · görev: "${shortTask(lastTask)}"`, kind: 'ok' },
+      ]);
+    } else if (lower.startsWith('checkpoint')) {
+      push([
+        { text: 'cp-sim/   az önce · simülasyon kaydı', kind: 'out' },
+        { text: 'cp-auth/  2 saat önce · token düzeltmesi sonrası', kind: 'out' },
+        { text: 'Rollback: checkpoint rollback <id> (önce ters yama denetlenir)', kind: 'dim' },
+      ]);
+    } else if (lower === 'version' || lower === '--version') {
+      push([{ text: 'Coderlost core v2 · kabuk.py (simülasyon)', kind: 'out' }]);
+    } else {
+      push([{ text: `Bilinmeyen komut: ${trimmed.split(' ')[0]} — denemek için 'help' yaz.`, kind: 'err' }]);
+    }
+  };
+
+  return (
+    <Reveal>
+      <div className="terminal-layout">
+        <div className="terminal-main">
+          <div className="terminal-window">
+            <div className="term-head">
+              <span className="term-dots" aria-hidden="true"><i /><i /><i /></span>
+              <span className="term-title">coderlost — kabuk.py (simülasyon)</span>
+              <span className="term-badge">tarayıcıda çalışır</span>
+            </div>
+            <div className="term-body" ref={bodyRef} aria-live="polite">
+              {lines.map((line) => (
+                <div key={line.id} className={`term-line t-${line.kind}`}>{line.text}</div>
+              ))}
+              {busy && <div className="term-line t-dim">çalışıyor<span className="term-blink">…</span></div>}
+            </div>
+            <form
+              className="term-form"
+              onSubmit={(e) => { e.preventDefault(); execute(input); setInput(''); }}
+            >
+              <span className="term-prompt" aria-hidden="true">›</span>
+              <input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={busy ? 'Çalışıyor…' : 'help yazmayı dene'}
+                aria-label="Terminal komutu"
+                disabled={busy}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <button type="submit" className="btn-primary btn-sm" disabled={busy || !input.trim()}>Çalıştır</button>
+            </form>
+          </div>
+
+          <div className="term-chips">
+            {TERM_EXAMPLES.map((example) => (
+              <button key={example} type="button" className="chip" disabled={busy} onClick={() => execute(example)}>
+                {example}
+              </button>
+            ))}
+          </div>
+
+          <p className="term-note">
+            Bu yalnızca bir simülasyon; gerçek anahtarlar, dosya değişiklikleri ve checkpoint’ler
+            bilgisayarındaki <code>kabuk.py</code> ile olur.
+          </p>
+        </div>
+
+        <aside className="term-side" aria-label="Komut ipuçları ve HANDOFF önizlemesi">
+          <div className="term-handoff">
+            <header>
+              <FileText size={15} />
+              <strong>HANDOFF.md</strong>
+              <span>canlı önizleme</span>
+            </header>
+            <p><span>Hedef:</span> {shortTask(lastTask)}</p>
+            <p><span>Bitenler:</span> {busy ? 'görev sürüyor…' : 'son görev işlendi'}</p>
+            <p><span>Açık Hatalar:</span> —</p>
+            <p><span>Sıradaki Adım:</span> {busy ? 'çıktıyı bekle' : 'yeni görev için run yaz'}</p>
+          </div>
+
+          <div className="term-tip">
+            <span className="term-tip-icon"><Play size={16} /></span>
+            <div>
+              <strong>run "görev" --mode pipeline</strong>
+              <p>Ajanları sırayla çalıştırır: Coder yamayı yazar, Tester kanıtı koşar.</p>
+            </div>
+          </div>
+          <div className="term-tip">
+            <span className="term-tip-icon"><Bot size={16} /></span>
+            <div>
+              <strong>agents list</strong>
+              <p>Rolleri, yetkilerini ve hangi koşulda devreye gireceklerini gösterir.</p>
+            </div>
+          </div>
+          <div className="term-tip">
+            <span className="term-tip-icon"><KeyRound size={16} /></span>
+            <div>
+              <strong>pool list</strong>
+              <p>Anahtar rotasyonunu ve cooldown durumunu raporlar.</p>
+            </div>
+          </div>
+          <div className="term-tip">
+            <span className="term-tip-icon"><GitBranch size={16} /></span>
+            <div>
+              <strong>checkpoint create</strong>
+              <p>HANDOFF.md + git diff snapshot’ını kaydeder; rollback önce ters yamayı denetler.</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </Reveal>
+  );
+}
+
+========================================================================
+DOSYA: src/components/FaqList.tsx
+========================================================================
+
+import { useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { ChevronDown } from 'lucide-react';
+import { Reveal } from './Reveal';
+
+const FAQS = [
+  {
+    q: '“Sınırsız” gerçekten sınırsız kullanım mı sağlıyor?',
+    a: 'Hayır ve bunu saklamıyoruz. Sınırsız olan şey senin ekleyebileceğin ajan ve anahtar sayısı. Rotasyon ve cooldown, kota dolması ya da ağ kesintisinin etkisini azaltır; sağlayıcı kotasını büyütmez.',
+  },
+  {
+    q: 'API anahtarım nereye yazılıyor?',
+    a: 'config.json yalnızca kimlik, model ve enabled bilgisi tutar. Gerçek secret’lar keys.json’a yazılır; bu dosya .gitignore ile repo dışında kalır ve loglara basılmaz.',
+  },
+  {
+    q: 'İnternet kesilirse tamamen mi durur?',
+    a: 'Hayır. Bulut anahtarlarının hepsi beklemedeyse (cooldown) runner, max_wait kadar bekleyip yapılandırdıysan kendi model adıyla Ollama veya LM Studio’ya düşer. Bağlantı dönünce bulut yeniden öncelikli olur.',
+  },
+  {
+    q: 'Bir şey ters giderse yapılan değişiklikler geri alınabilir mi?',
+    a: 'Evet. Checkpoint; state.json, HANDOFF.md ve git diff’i saklar. Rollback önce ters yamayı denetler (git apply --reverse --check); temiz uygulanmazsa dosyalar yerinde kalır.',
+  },
+  {
+    q: 'Ajan kendi kendine komut çalıştırabilir mi?',
+    a: 'Varsayılan olarak hayır. Shell ve dosya işlemleri onay kuyruğuna girer; tehlikeli ve workspace dışı işlemler ayrıca işaretlenir. --yes bile bu iki kategoriyi atlamaz.',
+  },
+];
+
+export default function FaqList() {
+  const reduceMotion = useReducedMotion();
+  const [open, setOpen] = useState(0);
+  return (
+    <Reveal>
+      <div className="faq-list">
+        {FAQS.map((item, i) => {
+          const isOpen = open === i;
+          return (
+            <div className={`faq-item ${isOpen ? 'open' : ''}`} key={item.q}>
+              <button
+                type="button" className="faq-q"
+                onClick={() => setOpen(isOpen ? -1 : i)}
+                aria-expanded={isOpen}
+              >
+                <span>{item.q}</span>
+                <ChevronDown size={18} className="faq-chevron" />
+              </button>
+              <AnimatePresence initial={false}>
+                {isOpen && (
+                  <motion.div
+                    className="faq-a"
+                    initial={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                    transition={{ duration: 0.28, ease: 'easeOut' }}
+                  >
+                    <p>{item.a}</p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          );
+        })}
+      </div>
+    </Reveal>
+  );
 }
 
 ========================================================================
@@ -2233,103 +2596,146 @@ export async function copyText(text: string) {
 DOSYA: src/download/files.ts
 ========================================================================
 
-import coreInit from '../../core/__init__.py?raw';
-import coreModels from '../../core/models.py?raw';
-import coreConfig from '../../core/config.py?raw';
-import coreProviders from '../../core/providers.py?raw';
-import corePool from '../../core/pool.py?raw';
-import coreHandoff from '../../core/handoff.py?raw';
-import coreAgents from '../../core/agents.py?raw';
-import coreTools from '../../core/tools.py?raw';
-import coreRunner from '../../core/runner.py?raw';
-import cliInit from '../../cli/__init__.py?raw';
-import cliMain from '../../cli/main.py?raw';
-import kabukPy from '../../kabuk.py?raw';
-import afterPack from '../../desktop/scripts/afterPack.cjs?raw';
-import verifyBuild from '../../desktop/scripts/verify-build.cjs?raw';
-import loadingHtml from '../../desktop/electron/loading.html?raw';
-import errorHtml from '../../desktop/electron/error.html?raw';
-import serverPy from '../../server.py?raw';
-import serverSupportPy from '../../server_support.py?raw';
-import requirements from '../../requirements-desktop.txt?raw';
-import configExample from '../../config.example.json?raw';
-import keysExample from '../../keys.example.json?raw';
-import rootReadme from '../../README.md?raw';
-import gitignore from '../../.gitignore?raw';
-import desktopPackage from '../../desktop/package.json?raw';
-import desktopLock from '../../desktop/package-lock.json?raw';
-import desktopVite from '../../desktop/vite.config.ts?raw';
-import desktopTsconfig from '../../desktop/tsconfig.json?raw';
-import desktopHtml from '../../desktop/index.html?raw';
-import desktopReadme from '../../desktop/README.md?raw';
-import startLinux from '../../desktop/start-linux.sh?raw';
-import startWindows from '../../desktop/start-windows.cmd?raw';
-import electronMain from '../../desktop/electron/main.cjs?raw';
-import electronPreload from '../../desktop/electron/preload.cjs?raw';
-import appTsx from '../../desktop/src/App.tsx?raw';
-import apiTs from '../../desktop/src/api.ts?raw';
-import typesTs from '../../desktop/src/types.ts?raw';
-import mainTsx from '../../desktop/src/main.tsx?raw';
-import stylesCss from '../../desktop/src/styles.css?raw';
-import sidebar from '../../desktop/src/components/Sidebar.tsx?raw';
-import runScreen from '../../desktop/src/components/RunScreen.tsx?raw';
-import agentsScreen from '../../desktop/src/components/AgentsScreen.tsx?raw';
-import providersScreen from '../../desktop/src/components/ProvidersScreen.tsx?raw';
-import handoffScreen from '../../desktop/src/components/HandoffScreen.tsx?raw';
-import approvalCenter from '../../desktop/src/components/ApprovalCenter.tsx?raw';
-import workspaceSidebar from '../../desktop/src/components/WorkspaceSidebar.tsx?raw';
-import promptBar from '../../desktop/src/components/PromptBar.tsx?raw';
-import inspectorPanel from '../../desktop/src/components/Inspector.tsx?raw';
-import chatView from '../../desktop/src/components/ChatView.tsx?raw';
-import settingsPanel from '../../desktop/src/components/SettingsPanel.tsx?raw';
-import ui from '../../desktop/src/components/ui.tsx?raw';
-import electronBuilder from '../../desktop/electron-builder.yml?raw';
-import makeIcons from '../../desktop/scripts/make-icons.mjs?raw';
-import buildBackendMjs from '../../desktop/scripts/build-backend.mjs?raw';
-import buildBackendPy from '../../desktop/scripts/build_backend.py?raw';
-import requirementsBuild from '../../requirements-build.txt?raw';
-import buildSh from '../../build.sh?raw';
-import buildPs1 from '../../build.ps1?raw';
-import iconData from '../../desktop/build/icon.png?inline';
-import iconIcoData from '../../desktop/build/icon.ico?inline';
+/**
+ * Kaynak paketi manifesti.
+ *
+ * Dosya içerikleri build sırasında `import.meta.glob` ile gömülür.
+ * Statik `?raw` import'larının aksine glob, dosyayı bulamazsa build'i
+ * patlatmaz; ilgili girdi boş içerikle listelenir ve aşağıdaki
+ * `checkSourceManifest()` ile raporlanır (güvenli fallback).
+ */
+
+type RawMap = Record<string, string>;
+
+const coreRaw = import.meta.glob('../../core/*.py', { eager: true, query: '?raw', import: 'default' }) as unknown as RawMap;
+const cliRaw = import.meta.glob('../../cli/*.py', { eager: true, query: '?raw', import: 'default' }) as unknown as RawMap;
+const rootRaw = import.meta.glob(
+  [
+    '../../server.py',
+    '../../server_support.py',
+    '../../kabuk.py',
+    '../../requirements-desktop.txt',
+    '../../requirements-build.txt',
+    '../../config.example.json',
+    '../../keys.example.json',
+    '../../README.md',
+    '../../.gitignore',
+    '../../build.sh',
+    '../../build.ps1',
+    '../../desktop/electron-builder.yml',
+    '../../desktop/package.json',
+    '../../desktop/package-lock.json',
+    '../../desktop/vite.config.ts',
+    '../../desktop/tsconfig.json',
+    '../../desktop/index.html',
+    '../../desktop/README.md',
+    '../../desktop/start-linux.sh',
+    '../../desktop/start-windows.cmd',
+  ],
+  // Açık desen sayesinde .gitignore da yakalanır (Vite glob'unun dot seçeneği yoktur).
+  { eager: true, query: '?raw', import: 'default' },
+) as unknown as RawMap;
+const desktopSrcRaw = import.meta.glob(
+  ['../../desktop/src/**/*.tsx', '../../desktop/src/**/*.ts', '../../desktop/src/**/*.css'],
+  { eager: true, query: '?raw', import: 'default' },
+) as unknown as RawMap;
+const desktopElectronRaw = import.meta.glob(
+  ['../../desktop/electron/*.cjs', '../../desktop/electron/*.html'],
+  { eager: true, query: '?raw', import: 'default' },
+) as unknown as RawMap;
+const desktopScriptsRaw = import.meta.glob(
+  ['../../desktop/scripts/*.cjs', '../../desktop/scripts/*.mjs', '../../desktop/scripts/*.py'],
+  { eager: true, query: '?raw', import: 'default' },
+) as unknown as RawMap;
+const buildIconsRaw = import.meta.glob(
+  ['../../desktop/build/icon.png', '../../desktop/build/icon.ico'],
+  { eager: true, query: '?inline', import: 'default' },
+) as unknown as RawMap;
+
+function normalizeKey(key: string): string {
+  let s = key.replace(/\\/g, '/');
+  while (s.startsWith('../')) s = s.slice(3);
+  while (s.startsWith('./')) s = s.slice(2);
+  return s;
+}
+
+/** Glob anahtarında yolu bulur; dosya yoksa boş metin (güvenli fallback) döner. */
+function lookupRaw(map: RawMap, path: string): string {
+  const exact = Object.keys(map).find((k) => normalizeKey(k) === path);
+  if (exact) return map[exact];
+  const suffix = Object.keys(map).find((k) => normalizeKey(k).endsWith(`/${path}`));
+  return suffix ? map[suffix] : '';
+}
 
 export type SourceFile = { path: string; content: string; binary?: boolean };
-const file = (path: string, content: string, binary = false): SourceFile => ({ path, content, binary });
 
-const coreFiles = [
-  file('core/__init__.py', coreInit), file('core/models.py', coreModels), file('core/config.py', coreConfig),
-  file('core/providers.py', coreProviders), file('core/pool.py', corePool), file('core/handoff.py', coreHandoff),
-  file('core/agents.py', coreAgents), file('core/tools.py', coreTools), file('core/runner.py', coreRunner),
-];
-const cliFiles = [file('cli/__init__.py', cliInit), file('cli/main.py', cliMain)];
-const sharedFiles = [
-  file('kabuk.py', kabukPy), file('config.example.json', configExample), file('keys.example.json', keysExample),
-  file('README.md', rootReadme), file('.gitignore', gitignore),
-];
+const fromMap = (map: RawMap, path: string, binary = false): SourceFile => ({
+  path,
+  content: lookupRaw(map, path),
+  binary,
+});
+
+const coreFiles: SourceFile[] = [
+  'core/__init__.py', 'core/models.py', 'core/config.py', 'core/providers.py', 'core/pool.py',
+  'core/handoff.py', 'core/agents.py', 'core/tools.py', 'core/runner.py',
+].map((path) => fromMap(coreRaw, path));
+
+const cliFiles: SourceFile[] = ['cli/__init__.py', 'cli/main.py'].map((path) => fromMap(cliRaw, path));
+
+const sharedFiles: SourceFile[] = [
+  'kabuk.py', 'config.example.json', 'keys.example.json', 'README.md', '.gitignore',
+].map((path) => fromMap(rootRaw, path));
+
+const startLinux = lookupRaw(rootRaw, 'desktop/start-linux.sh');
+const startWindows = lookupRaw(rootRaw, 'desktop/start-windows.cmd');
 
 export const DESKTOP_FILES: SourceFile[] = [
-  ...sharedFiles, ...coreFiles, ...cliFiles,
-  file('server.py', serverPy), file('server_support.py', serverSupportPy),
-  file('requirements-desktop.txt', requirements), file('requirements-build.txt', requirementsBuild),
-  file('desktop/electron-builder.yml', electronBuilder),
-  file('desktop/scripts/make-icons.mjs', makeIcons), file('desktop/scripts/build-backend.mjs', buildBackendMjs),
-  file('desktop/scripts/build_backend.py', buildBackendPy), file('desktop/scripts/afterPack.cjs', afterPack), file('desktop/scripts/verify-build.cjs', verifyBuild),
-  file('desktop/electron/loading.html', loadingHtml), file('desktop/electron/error.html', errorHtml),
-  file('build.sh', buildSh), file('build.ps1', buildPs1),
-  file('desktop/build/icon.png', iconData, true), file('desktop/build/icon.ico', iconIcoData, true),
-  file('desktop/package.json', desktopPackage), file('desktop/package-lock.json', desktopLock),
-  file('desktop/vite.config.ts', desktopVite), file('desktop/tsconfig.json', desktopTsconfig),
-  file('desktop/index.html', desktopHtml), file('desktop/README.md', desktopReadme),
-  file('desktop/start-linux.sh', startLinux), file('desktop/start-windows.cmd', startWindows),
-  file('desktop/electron/main.cjs', electronMain), file('desktop/electron/preload.cjs', electronPreload),
-  file('desktop/src/App.tsx', appTsx), file('desktop/src/api.ts', apiTs), file('desktop/src/types.ts', typesTs),
-  file('desktop/src/main.tsx', mainTsx), file('desktop/src/styles.css', stylesCss),
-  file('desktop/src/components/Sidebar.tsx', sidebar), file('desktop/src/components/RunScreen.tsx', runScreen),
-  file('desktop/src/components/AgentsScreen.tsx', agentsScreen), file('desktop/src/components/ProvidersScreen.tsx', providersScreen),
-  file('desktop/src/components/HandoffScreen.tsx', handoffScreen), file('desktop/src/components/ApprovalCenter.tsx', approvalCenter),
-  file('desktop/src/components/WorkspaceSidebar.tsx', workspaceSidebar), file('desktop/src/components/PromptBar.tsx', promptBar),
-  file('desktop/src/components/Inspector.tsx', inspectorPanel), file('desktop/src/components/ChatView.tsx', chatView),
-  file('desktop/src/components/SettingsPanel.tsx', settingsPanel), file('desktop/src/components/ui.tsx', ui),
+  ...sharedFiles,
+  ...coreFiles,
+  ...cliFiles,
+  fromMap(rootRaw, 'server.py'),
+  fromMap(rootRaw, 'server_support.py'),
+  fromMap(rootRaw, 'requirements-desktop.txt'),
+  fromMap(rootRaw, 'requirements-build.txt'),
+  fromMap(rootRaw, 'desktop/electron-builder.yml'),
+  fromMap(desktopScriptsRaw, 'desktop/scripts/make-icons.mjs'),
+  fromMap(desktopScriptsRaw, 'desktop/scripts/build-backend.mjs'),
+  fromMap(desktopScriptsRaw, 'desktop/scripts/build_backend.py'),
+  fromMap(desktopScriptsRaw, 'desktop/scripts/afterPack.cjs'),
+  fromMap(desktopScriptsRaw, 'desktop/scripts/verify-build.cjs'),
+  fromMap(desktopElectronRaw, 'desktop/electron/loading.html'),
+  fromMap(desktopElectronRaw, 'desktop/electron/error.html'),
+  fromMap(desktopElectronRaw, 'desktop/electron/main.cjs'),
+  fromMap(desktopElectronRaw, 'desktop/electron/preload.cjs'),
+  fromMap(rootRaw, 'build.sh'),
+  fromMap(rootRaw, 'build.ps1'),
+  fromMap(buildIconsRaw, 'desktop/build/icon.png', true),
+  fromMap(buildIconsRaw, 'desktop/build/icon.ico', true),
+  fromMap(rootRaw, 'desktop/package.json'),
+  fromMap(rootRaw, 'desktop/package-lock.json'),
+  fromMap(rootRaw, 'desktop/vite.config.ts'),
+  fromMap(rootRaw, 'desktop/tsconfig.json'),
+  fromMap(rootRaw, 'desktop/index.html'),
+  fromMap(rootRaw, 'desktop/README.md'),
+  fromMap(rootRaw, 'desktop/start-linux.sh'),
+  fromMap(rootRaw, 'desktop/start-windows.cmd'),
+  fromMap(desktopSrcRaw, 'desktop/src/App.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/api.ts'),
+  fromMap(desktopSrcRaw, 'desktop/src/types.ts'),
+  fromMap(desktopSrcRaw, 'desktop/src/main.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/styles.css'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/Sidebar.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/RunScreen.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/AgentsScreen.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/ProvidersScreen.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/HandoffScreen.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/ApprovalCenter.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/WorkspaceSidebar.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/PromptBar.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/Inspector.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/ChatView.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/SettingsPanel.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/ui.tsx'),
 ];
 
 export const CLI_FILES: SourceFile[] = [...sharedFiles, ...coreFiles, ...cliFiles];
@@ -2373,6 +2779,35 @@ export function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Manifest kontrolü: eksik dosyaları raporla, sessiz geçme.          */
+/* ------------------------------------------------------------------ */
+
+export type SourceManifestCheck = { kind: PackageKind; total: number; missing: string[] };
+
+export function checkSourceManifest(kind: PackageKind): SourceManifestCheck {
+  const files = packageFiles(kind);
+  return {
+    kind,
+    total: files.length,
+    missing: files.filter((f) => !f.content).map((f) => f.path),
+  };
+}
+
+export const SOURCE_MANIFEST_CHECKS: Record<PackageKind, SourceManifestCheck> = {
+  desktop: checkSourceManifest('desktop'),
+  cli: checkSourceManifest('cli'),
+};
+
+for (const check of Object.values(SOURCE_MANIFEST_CHECKS)) {
+  if (check.missing.length > 0) {
+    console.warn(
+      `[Coderlost Kaynak Manifesti] ${check.kind} paketinde ${check.missing.length} dosya bulunamadı; boş bırakıldı:`,
+      check.missing.join(', '),
+    );
+  }
 }
 
 ========================================================================
