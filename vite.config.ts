@@ -11,6 +11,10 @@ const __dirname = path.dirname(__filename);
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), viteSingleFile()],
+  // Arena canlı önizlemesi ve yerel ağdan erişim için host izni
+  // (yalnızca geliştirme/önizleme sunucularını etkiler; üretim çıktısı tek dosyadır).
+  server: { allowedHosts: true },
+  preview: { allowedHosts: true },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),

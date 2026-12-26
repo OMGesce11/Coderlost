@@ -1,0 +1,19 @@
+# Node / Vite / Electron
+node_modules/
+dist/
+desktop/dist/
+desktop/dist-backend/
+desktop/release/linux-unpacked/resources/app.asar.unpacked/
+
+# Python
+.venv/
+desktop/.venv/
+desktop/.pyinstaller/
+.pyinstaller/
+__pycache__/
+*.py[cod]
+
+# Kullanıcıya özel / gizli
+keys.json
+.kabuk/
+.DS_Store

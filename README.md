@@ -1,67 +1,89 @@
-# Coderlost — Dinamik Çoklu Ajan, API Havuzu ve Checkpoint
+<div align="center">
 
-Coderlost; aynı `core/` orkestratörünü kullanan, yalnızca Python standart kütüphanesine dayanan bir CLI ve hafif Tkinter Desktop paketidir. Ajan veya credential sayısında yapay bir 4/20 sınırı yoktur. Bulut havuzu **sınırsız kullanım sağlamaz**; anahtar/model rotasyonu, cooldown ve checkpoint ile kota/ağ kesintisinin etkisini azaltır.
+# 🧭 Coderlost
 
-Web önizlemesi ayrıca çok sağlayıcılı sohbet, ajan ve konsey arayüzünü içerir. Bu belge gerçek terminal/Desktop çalışma paketini anlatır.
+### Dinamik çoklu ajan orkestratörü — CLI · Electron Desktop · Web önizleme
 
-## Klasör ağacı
+Aynı `core/` motoru üzerinde çalışan, ajan ve API anahtarı sayısında
+**yapay sınır tanımayan**, checkpoint'li ve onay kontrollü bir geliştirme yardımcısı.
 
-```text
-.
-├── core/
-│   ├── __init__.py
-│   ├── models.py          # Agent, Credential, Provider, StatusNote, ToolResult
-│   ├── config.py          # Sınırsız config/keys, 14 servis kataloğu, atomik kayıt
-│   ├── providers.py       # OpenAI-compatible + native Anthropic streaming adapter
-│   ├── pool.py            # Key/model rotasyonu, cooldown, max_wait, offline yedek
-│   ├── handoff.py         # HANDOFF.md, state.json, checkpoint, git diff/rollback
-│   ├── agents.py          # Durum fişi protokolü ve model çağrısı
-│   ├── tools.py           # Onaylı shell/dosya/test/Tavily araçları
-│   └── runner.py          # fast / pipeline / handoff ve retry/tur sınırları
-├── cli/
-│   ├── __init__.py
-│   └── main.py            # Streaming CLI, yönetim komutları, Ctrl+C
-├── desktop/
-│   ├── __init__.py
-│   └── app.py             # Aynı core'u kullanan Linux/Windows Tkinter UI
-├── tests/
-│   ├── __init__.py
-│   └── test_core.py       # Havuz, sınırsızlık, handoff, güvenlik testleri
-├── config.example.json    # Dört rol ve çalışma ayarları
-├── keys.example.json      # Secrets örneği; gerçek keys.json Git dışında
-├── kabuk.py               # CLI kısayolu
-├── README.md
-└── .gitignore             # keys.json, .kabuk/, cache ve build çıktıları
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](#)
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](#)
+[![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](#)
+[![Electron](https://img.shields.io/badge/Electron-Desktop-47848F?style=flat-square&logo=electron&logoColor=white)](#)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Bridge-009688?style=flat-square&logo=fastapi&logoColor=white)](#)
+
+[Hızlı Başlangıç](#hizli-baslangic) · [Arayüzler](#arayuzler) · [Çoklu Ajan](#coklu-ajan) · [Sağlayıcı Havuzu](#saglayici-havuzu) · [Desktop Build](#desktop-build) · [Güvenlik](#guvenlik) · [Proje Yapısı](#proje-yapisi)
+
+</div>
+
+---
+
+## ✨ Öne çıkanlar
+
+| | Özellik | Açıklama |
+|---|---|---|
+| 🤖 | **Sınırsız ajan & credential** | 4 ajan / 20 anahtar gibi yapay sınırlar yok; istediğin kadar ekle |
+| 🔑 | **Akıllı key havuzu** | Anahtar/model rotasyonu, `429` + `Retry-After` cooldown, offline yedek |
+| 💾 | **Checkpoint & rollback** | `HANDOFF.md` + `state.json` + git diff ile kaldığın yerden devam et |
+| 🛡️ | **Onay kontrollü araçlar** | Shell/dosya işlemleri onaylı; tehlikeli ve workspace dışı işler ayrıca işaretli |
+| 📋 | **Durum fişi protokolü** | Model, kısa JSON fişiyle rapor verir — geçersiz JSON "başarı" sayılmaz |
+| 🧩 | **14 servis kataloğu** | Groq, OpenRouter, Anthropic, Gemini, Ollama, LM Studio ve daha fazlası |
+
+> [!IMPORTANT]
+> Bulut havuzu **sınırsız kullanım sağlamaz**. Rotasyon, cooldown ve checkpoint; kota dolması ve ağ kesintisinin etkisini azaltır, sağlayıcı kotasını büyütmez.
+
+## 🚀 Mimari
+
+```mermaid
+flowchart LR
+    CLI["💻 CLI<br/>kabuk.py"] --> CORE
+    TK["🖥️ Tkinter Desktop<br/>desktop/app.py"] --> CORE
+    WEBAPI["🌐 FastAPI köprüsü<br/>server.py · 127.0.0.1:8767"] --> CORE
+    EL["⚛️ Electron + React<br/>desktop/src"] -->|"tokenlı REST + WebSocket"| WEBAPI
+    PREVIEW["🎨 Web önizleme<br/>src/ (Vite)"] -.-> CORE
+
+    subgraph CORE["🧠 core/ — tek orkestratör"]
+        direction TB
+        RUN["runner · fast / pipeline / handoff"]
+        POOL["pool · rotasyon + cooldown"]
+        HAND["handoff · HANDOFF.md + checkpoint"]
+        TOOLS["tools · onaylı shell / dosya / test"]
+        RUN --> POOL
+        RUN --> HAND
+        RUN --> TOOLS
+    end
 ```
 
-Kritik dosyaların tam ve çalıştırılabilir kodu yukarıdaki modüllerdedir; örnek/prototype fonksiyon yerine gerçek HTTP, subprocess, dosya ve checkpoint işlemleri kullanılır.
+Tek bir motor (`core/`), dört arayüz. CLI saf Python standart kütüphanesiyle çalışır;
+Electron arayüzü aynı motora `server.py` üzerinden tokenlı ve yalnızca localhost'ta konuşur.
+Web önizlemesi kökteki `src/` altındaki React/Vite prototipidir.
 
-## Hızlı kurulum
+---
 
-Python 3.10+ önerilir. Runtime için `pip install` gerekmez.
+<a id="hizli-baslangic"></a>
+## ⚡ Hızlı başlangıç
 
-### Linux
+### 1) CLI — kurulum gerektirmez denecek kadar az
+
+Python 3.10+ yeterli; runtime için `pip install` gerekmez.
 
 ```bash
 cd /projenin/yolu
 python3 kabuk.py init
 
-# Tkinter sistemde yoksa, Debian/Ubuntu:
-sudo apt install python3-tk
-
-# İlk credential; dilediğiniz kadar ekleyebilirsiniz
-# '-' anahtarı shell geçmişi yerine gizli getpass girişiyle okur
+# İlk credential — dilediğin kadar ekleyebilirsin
+# '-' anahtarı gizli girişle okur (shell geçmişine yazılmaz)
 python3 kabuk.py providers add-key groq - --model llama-3.3-70b-versatile
-# Doğrudan yazma seçeneği de vardır ancak shell geçmişine dikkat edin:
-python3 kabuk.py providers add-key groq 'gsk_BURAYA' --model llama-3.3-70b-versatile
 python3 kabuk.py providers add-key groq - --model llama-3.1-8b-instant
 
-# Yerel yedek için Ollama veya LM Studio credential'ı
+# Yerel yedekler (Ollama / LM Studio)
 python3 kabuk.py providers add-key ollama '' --model llama3.1:8b
 python3 kabuk.py providers add-key lmstudio '' --model local-model
 ```
 
-### Windows (PowerShell)
+<details>
+<summary>📘 Windows (PowerShell) ve Tkinter notu</summary>
 
 ```powershell
 cd C:\projenin\yolu
@@ -70,32 +92,82 @@ py kabuk.py providers add-key groq 'gsk_BURAYA' --model llama-3.3-70b-versatile
 py kabuk.py providers add-key ollama '' --model llama3.1:8b
 ```
 
-Python.org Windows kurulumu Tcl/Tk içerir. Microsoft Store veya minimal Python dağıtımlarında Tkinter bulunmayabilir.
+Python.org Windows kurulumu Tcl/Tk içerir. Microsoft Store / minimal dağıtımlarda Tkinter olmayabilir.
+Linux'ta Tkinter yoksa: `sudo apt install python3-tk` (Debian/Ubuntu).
 
-## CLI çalıştırma
+</details>
 
-Global `--config`, `--keys`, `--yes` ve `--allow-dangerous` bayrakları alt komuttan önce gelir.
+### 2) Çalıştır
+
+Global `--config`, `--keys`, `--yes` ve `--allow-dangerous` bayrakları alt komuttan **önce** gelir.
 
 ```bash
-# Tek model, hızlı streaming
+# Tek model, hızlı akış
 python3 kabuk.py run "Bu Python hatasını açıkla" --mode fast
 
 # Dinamik ajanlar, koşullu pipeline, gerçek dosya/test araçları
 python3 kabuk.py run "Projeyi incele, hatayı düzelt ve testleri çalıştır" --mode pipeline
 
-# Aynı akışta API havuzu ve checkpoint el devirmesi
+# Uzun işlerde API havuzu + checkpoint ile el devri
 python3 kabuk.py run "Uzun refactoring işini sürdür" --mode handoff
 
-# Checkpointten kalan işi devam ettir
+# Kaldığın checkpoint'ten devam et
 python3 kabuk.py run "Önce başarısız testi tekrar kontrol et" --mode pipeline --resume CHECKPOINT_ID
 
-# Güvenli olmayan/workspace dışı işlemler hariç onayları otomatikleştir
+# Onayları otomatikleştir (tehlikeli / workspace dışı işlemler hâlâ onay ister)
 python3 kabuk.py --yes run "Test ve build çalıştır" --mode pipeline
 ```
 
-`Ctrl+C` stop event'i gönderir, akışı keser ve aktif subprocess'i sonlandırır. `state.json` ve `HANDOFF.md` `stopped` olarak güncellenir.
+`Ctrl+C` stop sinyali gönderir, akışı keser ve aktif subprocess'i sonlandırır;
+`HANDOFF.md` ve `state.json` `stopped` olarak güncellenir.
 
-### Ajan yönetimi
+### 3) Masaüstü uygulaması
+
+```bash
+# Linux — tek komutla derleme (AppImage)
+bash build.sh
+
+# Windows — tek komutla derleme (Setup.exe)
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+
+# Sadece frontend'i hızlı doğrula (tsc + vite, backend beklemeden)
+bash build.sh web
+```
+
+Detaylar: [Desktop build](#desktop-build) · [`desktop/README.md`](desktop/README.md)
+
+---
+
+<a id="arayuzler"></a>
+## 🖥️ Arayüzler
+
+| Arayüz | Teknoloji | Nasıl çalıştırılır |
+|---|---|---|
+| **CLI** | Python (stdlib) | `python3 kabuk.py ...` |
+| **Electron Desktop** | React + TypeScript + Electron + FastAPI | `bash build.sh` veya `cd desktop && bash start-linux.sh` |
+| **Tkinter Desktop** | Python + Tkinter (legacy) | `python3 -m desktop.app` |
+| **Web önizleme** | React + Vite | `npm install && npm run dev` (repo kökü) |
+
+**Electron arayüzü:** sohbet çalışma alanı, solda proje ağacı + oturumlar (`WorkspaceSidebar`),
+sağda terminal / ajanlar / handoff sekmeli Inspector, altta çoklu-ajan seçimli PromptBar ve ayarlar paneli.
+
+**Tkinter arayüzü ekranları:** Çalıştır (streaming log + ajan kartları) · Dinamik Ajanlar ·
+Sağlayıcı/API Havuzu · HANDOFF & Checkpoint (canlı önizleme, resume, kontrollü git rollback).
+Worker thread'den gelen istekler ana UI'da onay penceresi açar.
+
+---
+
+<a id="coklu-ajan"></a>
+## 🤖 Çoklu ajan sistemi
+
+Hazır dört rol:
+
+| Rol | Yetkiler | Koşul | Rolü |
+|---|---|---|---|
+| **Coder** | `file` `terminal` `search` | her zaman | Önce okur; küçük, geri alınabilir yamalar ister |
+| **Tester** | `terminal` `test` `search` | her zaman | Test/build koşar; her değişiklikten sonra güncel `exit=0` kanıtı ister |
+| **Debugger** | `file` `terminal` `test` `search` | `on_error` | Kök neden → minimal yama → yeniden test |
+| **Helper** | `search` | `on_error` | Dokümantasyon/araştırma desteği; yapılmış gibi rapor vermez |
 
 ```bash
 python3 kabuk.py agents list
@@ -113,11 +185,33 @@ python3 kabuk.py agents add \
 python3 kabuk.py agents remove agent-ID
 ```
 
-Yeni ajanlar `config.json` içine eklenir. Desktop editöründen isim, rol, prompt, model, provider, `file|terminal|search|test` yetkileri, koşul, enabled ve retry sınırı değiştirilebilir.
+### 📋 Durum fişi protokolü
 
-### Sağlayıcı ve sınırsız key havuzu
+Ajanlar serbest sohbet etmez; model çıktısı kısa bir JSON fişine zorlanır:
 
-Yerleşik katalog:
+```json
+{
+  "durum": "working | done | need_tool | blocked | error",
+  "komut": "npm test",
+  "hata": "varsa gerçek hata",
+  "dosya": [{"action": "patch", "path": "src/app.py", "old": "...", "new": "..."}],
+  "sonraki_adim": "Aynı testi yeniden çalıştır",
+  "mesaj": "En fazla 80 kelimelik teknik özet",
+  "arama": "gerekirse gerçek web sorgusu"
+}
+```
+
+Geçersiz JSON başarı sayılmaz ve retry bağlamına eklenir. Her ajanın `max_retries`,
+pipeline'ın global `max_rounds` sınırı vardır. Çözülemezse runner `HANDOFF.md` ve
+blocked checkpoint yazıp durur — sessizce "bitti" demez.
+
+---
+
+<a id="saglayici-havuzu"></a>
+## 🔑 Sağlayıcı ve API havuzu
+
+<details>
+<summary>📘 Yerleşik 14 servis kataloğu</summary>
 
 | Servis | Adapter / base URL |
 |---|---|
@@ -135,6 +229,8 @@ Yerleşik katalog:
 | NVIDIA NIM | OpenAI `/v1` |
 | Ollama | Offline `127.0.0.1:11434/v1` |
 | LM Studio | Offline `127.0.0.1:1234/v1` |
+
+</details>
 
 ```bash
 python3 kabuk.py providers list
@@ -154,41 +250,23 @@ python3 kabuk.py pool reset
 python3 kabuk.py pool test groq
 ```
 
-Aynı sağlayıcıya sınırsız sayıda `add-key` yapılabilir. `config.json` yalnızca credential ID/model/enabled içerir; gerçek secret `keys.json` içine yazılır. `.gitignore` hem `keys.json` hem `.kabuk/` içerir.
+### 🔄 Bulut → offline → bulut davranışı
 
-## Dört hazır rol
+1. Aktif credential'dan başlayarak hazır anahtarlar döndürülür.
+2. `429` ve `Retry-After`, ilgili credential'a uygulanır; diğer key/model denenir.
+3. Tüm bulut anahtarları beklemedeyse `runner.max_wait` kadar durulur.
+4. Süre dolarsa Ollama/LM Studio, **kendi model adıyla** denenir.
+5. Sonraki büyük adımda bulut yine önceliklidir; handoff/state bağlamıyla devam edilir.
 
-- **Coder:** `file`, `terminal`, `search`. Önce kod tabanını okur, `read/patch/write` fişleriyle küçük değişiklikler ister.
-- **Tester:** `terminal`, `test`, `search`. Uygulama/test/build/akış komutları ve log kanıtı üretir. Her yeni dosya değişikliğinden sonra güncel `exit=0` kanıtı gerekir.
-- **Debugger:** `file`, `terminal`, `test`, `search`, `condition=on_error`. Kök neden, minimal yama ve yeniden test döngüsü.
-- **Helper:** `search`, `condition=on_error`. Dokümantasyon, kaynak ve tasarım desteği; uygulama yapılmış gibi rapor vermez.
+> `config.json` yalnızca credential ID/model/enabled içerir; gerçek secret'lar
+> `keys.json` içindedir ve `.gitignore` hem `keys.json`'ı hem `.kabuk/`'u dışlar.
 
-Ajanlar serbest sohbet etmez. Model çıktısı şu kısa JSON fişine zorlanır:
+---
 
-```json
-{
-  "durum": "working | done | need_tool | blocked | error",
-  "komut": "npm test",
-  "hata": "varsa gerçek hata",
-  "dosya": [{"action": "patch", "path": "src/app.py", "old": "...", "new": "..."}],
-  "sonraki_adim": "Aynı testi yeniden çalıştır",
-  "mesaj": "En fazla 80 kelimelik teknik özet",
-  "arama": "gerekirse gerçek web sorgusu"
-}
-```
+## 💾 HANDOFF, state ve checkpoint
 
-Geçersiz JSON başarılı iş sayılmaz ve retry bağlamına eklenir. Her ajanın `max_retries` değeri, pipeline'ın da global `max_rounds` sınırı vardır. Çözülemezse runner `HANDOFF.md` ve blocked checkpoint yazıp durur.
-
-## HANDOFF.md, state.json ve checkpoint
-
-Her model/adım/tool/devir sonrası şu alanlar atomik state ile güncellenir:
-
-- Hedef
-- Bitenler
-- Değişen Dosyalar
-- Açık Hatalar
-- Sıradaki Adım
-- Durum fişleri, gerçek araç sonuçları ve provider devirleri
+Her model/adım/tool/devir sonrası atomik state güncellenir: hedef, bitenler, değişen
+dosyalar, açık hatalar, sıradaki adım, durum fişleri, gerçek araç sonuçları ve provider devirleri.
 
 ```bash
 python3 kabuk.py handoff
@@ -199,54 +277,108 @@ python3 kabuk.py checkpoint load CHECKPOINT_ID
 python3 kabuk.py checkpoint rollback CHECKPOINT_ID
 ```
 
-Checkpoint `.kabuk/checkpoints/ID/` altında `state.json`, `HANDOFF.md`, `git.diff`, `git-status.txt` ve metadata saklar. Rollback önce `git apply --reverse --check` yapar; patch temiz uygulanmazsa dosya değişmez. Git diff'i olmayan/untracked dosyalar için tam dosya sistemi snapshot'ı iddia edilmez. Resume, checkpointteki bitenler ve açık hataları korur.
+Checkpoint, `.kabuk/checkpoints/ID/` altında `state.json`, `HANDOFF.md`, `git.diff`,
+`git-status.txt` ve metadata saklar. Rollback önce `git apply --reverse --check` yapar;
+patch temiz uygulanmazsa dosya değişmez. Git diff'i olmayan/untracked dosyalar için
+tam dosya sistemi snapshot'ı iddia edilmez. Resume, bitenler ve açık hataları korur.
 
-### Bulut → offline → bulut davranışı
+---
 
-1. Aktif credential'dan başlayarak hazır anahtarlar döndürülür.
-2. `429` ve `Retry-After` ilgili credential'a uygulanır; diğer key/model denenir.
-3. Tüm bulut anahtarları beklemedeyse `runner.max_wait` kadar durulur.
-4. Süre dolarsa Ollama/LM Studio credential'ı, **kendi model adıyla** denenir.
-5. Sonraki büyük adımda bulut yine önceliklidir; handoff/state bağlamıyla devam edilir.
+<a id="desktop-build"></a>
+## 📦 Desktop build
 
-Bu davranış kesintiyi azaltır, sağlayıcı kotasını artırmaz.
+| Hedef | Komut | Çıktı |
+|---|---|---|
+| Linux AppImage | `bash build.sh` | `dist/Coderlost-x86_64.AppImage` |
+| Windows Setup.exe | `.\build.ps1` | `dist/Coderlost-Setup-x64.exe` |
+| Yalnızca frontend | `bash build.sh web` | `desktop/dist/` (tsc + vite) |
 
-## Desktop
+`build.sh` **fail-fast** çalışır: kaynak dosyalar ve TypeScript kontrolü,
+1-2 dakikalık PyInstaller backend derlemesinden *önce* yapılır — eksik bir bileşen
+artık uzun derlemeden sonra patlamaz. Gereksinimler: Node 20+ ve Python 3.10+;
+sanal ortam (`desktop/.venv`) yoksa oluşturulur, `ensurepip` eksikse `uv`'ye düşülür.
 
-```bash
-# Linux
-python3 -m desktop.app
+> PyInstaller ve Electron native hedefleri bulundukları işletim sisteminde üretilir;
+> Linux AppImage Linux'ta, Windows `.exe` Windows'ta derlenir — çapraz derleme yoktur.
+> Ayrıntılar: [`desktop/README.md`](desktop/README.md)
 
-# veya mevcut config ile
-python3 kabuk.py --config /path/config.json --keys /path/keys.json desktop
+---
 
-# Windows
-py -m desktop.app
-```
+<a id="guvenlik"></a>
+## 🛡️ Güvenlik sınırları
 
-Ekranlar:
-
-- **Çalıştır:** görev, `--mode`, streaming log, anlık ajan durum kartları, aktif model, güvenli durdur.
-- **Dinamik Ajanlar:** sınırsız ekle/düzenle/sil; rol, prompt, model, sağlayıcı, koşul ve araç yetkileri.
-- **Sağlayıcı / API Havuzu:** özel endpoint, sınırsız credential, cooldown tablosu, gerçek model testi.
-- **HANDOFF & Checkpoint:** canlı Markdown önizleme, manuel checkpoint, resume ve kontrollü git rollback.
-- Worker thread'den gelen komut/dosya istekleri ana UI thread'inde onay penceresi açar; tehlikeli/workspace dışı işlem ayrıca işaretlenir.
-
-## Güvenlik sınırları
+> [!WARNING]
+> Komutlar sandbox içinde değildir. Onaylanan shell, kullanıcının yetkileriyle çalışır;
+> `cd` veya başka programlar üzerinden ek etkiler olabilir.
 
 - Shell komutları varsayılan olarak onaylıdır; `--yes` tehlikeli/workspace dışı işlemleri kapsamaz.
-- Dosya `write/create/patch/delete` işlemleri onaylıdır. Workspace dışı okuma da onaylıdır.
-- `patch` hedef metni tam bir kez bulmak zorundadır; belirsiz patch uygulanmaz.
-- Komutlar sandbox içinde değildir. Onaylanan shell kullanıcı yetkileriyle çalışır; `cd` veya başka programlar üzerinden ek etkiler olabilir.
-- Gerçek secretlar loglanmaz ve public config'e yazılmaz. Kullanıcı komutla secret yazdırırsa tool çıktısında görünebilir; HANDOFF/export paylaşılmadan önce incelenmelidir.
-- Web araması için `keys.json → tools.tavily` gerekir. Anahtar yoksa sahte kaynak üretilmez.
+- Dosya `write/create/patch/delete` işlemleri onaylıdır; workspace dışı okuma da onay ister.
+- `patch`, hedef metni tam bir kez bulmak zorundadır; belirsiz patch uygulanmaz.
+- Gerçek secret'lar loglanmaz ve public config'e yazılmaz. Kullanıcı komutla secret
+  yazdırırsa tool çıktısında görünebilir — `HANDOFF`/export paylaşmadan önce incele.
+- Web araması için `keys.json → tools.tavily` gerekir; anahtar yoksa sahte kaynak üretilmez.
+- Electron köprüsü rastgele token üretir, FastAPI yalnızca `127.0.0.1:8767`'de dinler,
+  renderer `contextIsolation` ile izole çalışır; Node entegrasyonu kapalıdır.
 
-## Testler
+## ⚙️ Yapılandırma dosyaları
 
-Testler gerçek API anahtarı gerektirmez. Sağlayıcı adapter'ı mock'lanır; dosya/handoff işlemleri geçici dizinde çalışır.
+| Dosya | İçerik | Git'te? |
+|---|---|---|
+| `config.example.json` | Roller, runner/tool ayarları (örnek) | ✅ örnek |
+| `config.json` | ID/model/enabled — secret içermez | senin kopyan |
+| `keys.example.json` | Secret şablonu | ✅ örnek |
+| `keys.json` | Gerçek API anahtarları | ❌ `.gitignore` |
+| `.kabuk/` | `state.json`, `HANDOFF.md`, checkpoint'ler | ❌ `.gitignore` |
+
+## ✅ Doğrulama
 
 ```bash
-python3 -m unittest discover -s tests -v
+# Frontend: tip kontrolü + production build (build.sh'in ilk aşaması)
+bash build.sh web
+
+# Python tarafı sözdizimi kontrolü
+python3 -m compileall -q core cli server.py
 ```
 
-Kapsam: 20 üzeri ajan/credential, secret ayrımı, aynı sağlayıcıda rotasyon ve `Retry-After`, offline model seçimi, zorunlu handoff bölümleri, checkpoint resume, workspace dışı red ve durum fişi ayrıştırma.
+---
+
+<a id="proje-yapisi"></a>
+## 📁 Proje yapısı
+
+```text
+.
+├── 🧠 core/                     # Ortak orkestratör (saf Python)
+│   ├── models.py                # Agent, Credential, Provider, StatusNote, ToolResult
+│   ├── config.py                # Sınırsız config/keys, servis kataloğu, atomik kayıt
+│   ├── providers.py             # OpenAI-uyumlu + native Anthropic streaming adapter
+│   ├── pool.py                  # Key/model rotasyonu, cooldown, max_wait, offline yedek
+│   ├── handoff.py               # HANDOFF.md, state.json, checkpoint, git diff/rollback
+│   ├── agents.py                # Durum fişi protokolü ve model çağrısı
+│   ├── tools.py                 # Onaylı shell/dosya/test/Tavily araçları
+│   └── runner.py                # fast / pipeline / handoff, retry ve tur sınırları
+├── 💻 cli/main.py               # Streaming CLI, yönetim komutları, Ctrl+C
+├── 🌐 server.py                 # Electron için tokenlı FastAPI köprüsü (+ server_support.py)
+├── ⚛️ desktop/                  # Electron uygulaması
+│   ├── electron/                # main.cjs, preload.cjs (güvenli köprü)
+│   ├── src/                     # React+TS: App, ChatView, PromptBar, Inspector, SettingsPanel…
+│   ├── scripts/                 # Backend (PyInstaller), ikon ve build doğrulama
+│   ├── app.py                   # Legacy Tkinter arayüzü (aynı core)
+│   └── electron-builder.yml
+├── 🎨 src/                      # Kök web önizlemesi (React + Vite prototipi)
+├── 🔨 build.sh / build.ps1      # Tek komutla masaüstü derleme
+├── kabuk.py                     # CLI kısayolu
+├── config.example.json          # Ayar şablonu
+├── keys.example.json            # Secret şablonu (gerçek keys.json Git dışında)
+├── requirements-desktop.txt     # FastAPI + Uvicorn + Pydantic
+└── requirements-build.txt       # + PyInstaller (paketleme)
+```
+
+---
+
+<div align="center">
+
+**Kaybolmak serbest — yolunu bulmak `HANDOFF.md`'de.** 🧭
+
+Katkılar, issue'lar ve PR'lar memnuniyetle karşılanır; başlamadan önce `bash build.sh web`'in geçtiğinden emin ol.
+
+</div>
