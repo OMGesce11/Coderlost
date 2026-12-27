@@ -1,0 +1,3831 @@
+========================================================================
+CODERLOST SİTESİ — KAYNAK KODU (TEK DOSYA)
+========================================================================
+
+Bu dosya, kök dizindeki React/Vite sitesinin tüm kaynak dosyalarını
+içerir. Her bölümün başında dosyanın yolu yazar; bölümleri ayırıp
+aynı yollarla kaydeder ve `npm install && npm run dev` ile çalıştırabilirsin.
+
+Yapı (modüler): src/App.tsx yalnızca sayfa iskeletini taşır;
+DemoWindow, SystemTabs, ProvidersExplorer, TerminalSim ve FaqList
+src/components/ altındaki kendi dosyalarındadır.
+
+Vercel: kökteki vercel.json (framework: vite, build: npm run build, çıktı: dist).
+GitHub Actions: .github/workflows/release.yml, masaüstü paketlerini
+(AppImage + Windows .exe) derleyip "desktop-downloads" release'ine yükler;
+sitenin indirme butonları oraya bağlanır.
+/download ve Docs sayfaları aynı uygulamadan sunulur; docscoderlost.vercel.app
+projesi, docs hostundan DocsPage'i gösterir.
+
+İÇERİK:
+  - index.html (17 satır)
+  - src/main.tsx (10 satır)
+  - src/App.tsx (576 satır)
+  - src/index.css (952 satır)
+  - src/vite-env.d.ts (1 satır)
+  - src/components/PackageModal.tsx (20 satır)
+  - src/components/Reveal.tsx (58 satır)
+  - src/components/DemoWindow.tsx (429 satır)
+  - src/components/SystemTabs.tsx (102 satır)
+  - src/components/ProvidersExplorer.tsx (159 satır)
+  - src/components/TerminalSim.tsx (249 satır)
+  - src/components/FaqList.tsx (66 satır)
+  - src/components/DownloadPage.tsx (257 satır)
+  - src/components/DocsPage.tsx (249 satır)
+  - src/download/download.ts (48 satır)
+  - src/download/files.ts (213 satır)
+  - src/links.ts (21 satır)
+  - vite.config.ts (23 satır)
+  - vercel.json (7 satır)
+  - package.json (33 satır)
+  - tsconfig.json (31 satır)
+  - .github/workflows/release.yml (155 satır)
+
+Not: src/download/files.ts, proje dosyalarını import.meta.glob ile gömer;
+eksik dosya olursa build patlamaz, manifest kontrolü uyarı verir.
+
+========================================================================
+DOSYA: index.html
+========================================================================
+
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080a08" />
+    <meta name="description" content="Coderlost — sınırsız ajan ve API havuzu, checkpoint'li durum fişleri ve onay kontrollü araçlarla yerel yapay zekâ çalışma alanı. Desktop ve CLI kaynağını indir." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+    <title>Coderlost — Çoklu Ajan, API Havuzu ve Checkpoint</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
+========================================================================
+DOSYA: src/main.tsx
+========================================================================
+
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "./index.css";
+import App from "./App";
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>
+);
+
+========================================================================
+DOSYA: src/App.tsx
+========================================================================
+
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion, useScroll, useSpring } from 'framer-motion';
+import {
+  ArrowDown, ArrowRight, Bot, Check, CheckCircle2, ChevronUp, Clipboard,
+  Download, GitBranch, Infinity as InfinityIcon, KeyRound, Layers, Menu,
+  Monitor, Package, Play, ShieldCheck, Terminal, X,
+} from 'lucide-react';
+import PackageModal from './components/PackageModal';
+import DemoWindow from './components/DemoWindow';
+import FaqList from './components/FaqList';
+import ProvidersExplorer, { PROVIDERS } from './components/ProvidersExplorer';
+import { CountUp, Reveal, SectionHead } from './components/Reveal';
+import SystemTabs from './components/SystemTabs';
+import TerminalSim from './components/TerminalSim';
+import DownloadPage from './components/DownloadPage';
+import DocsPage from './components/DocsPage';
+import { APPIMAGE_URL, DOCS_URL, SETUP_EXE_URL } from './links';
+import { copyText, createSourcePackage, saveBlob, sha256 } from './download/download';
+import {
+  INSTALL_GUIDES, formatBytes, packageBytes, packageFiles,
+  type OSKey, type PackageKind,
+} from './download/files';
+
+/* ------------------------------------------------------------------ */
+/*  Veriler                                                            */
+/* ------------------------------------------------------------------ */
+
+const ACCENTS = [
+  { id: 'phosphor', label: 'Fosfor yeşili', hex: '#b7ed73' },
+  { id: 'ice', label: 'Buz mavisi', hex: '#6ee7ff' },
+  { id: 'amber', label: 'Amber', hex: '#fbbf24' },
+  { id: 'violet', label: 'Menekşe', hex: '#c4b5fd' },
+] as const;
+type AccentId = (typeof ACCENTS)[number]['id'];
+
+const FEATURES = [
+  {
+    icon: InfinityIcon,
+    title: 'Sınır tokadı yok',
+    text: '4 ajan, 20 anahtar sınırı yok. İstediğin kadar ajan ve credential ekle; core hepsini config’den okur.',
+  },
+  {
+    icon: KeyRound,
+    title: 'Akıllı API havuzu',
+    text: 'Anahtar ve model rotasyonu, 429’da Retry-After cooldown’ı, tüm bulutlar dolunca yerel modele düşüş.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Onaylı araçlar',
+    text: 'Shell ve dosya işlemleri onaysız koşmaz. Tehlikeli ve workspace dışı işler ayrıca işaretlenir.',
+  },
+  {
+    icon: GitBranch,
+    title: 'Checkpoint & rollback',
+    text: 'Her kritik adımda HANDOFF.md, state.json ve git diff snapshot’ı. Temiz uygulanmayan rollback dosyayı değiştirmez.',
+  },
+  {
+    icon: Layers,
+    title: 'Düşük token disiplini',
+    text: 'Ajanlar sohbet etmez; kısa durum fişi üretir. Geçersiz JSON başarı sayılmaz, retry bağlamına girer.',
+  },
+  {
+    icon: Terminal,
+    title: 'Sıfır kurulum CLI',
+    text: 'CLI yalnızca Python standart kütüphanesi kullanır. Python 3.10+ varsa `python3 kabuk.py run` yeterli.',
+  },
+];
+
+const ROLES = [
+  { name: 'Coder', duty: 'Önce okur, sonra küçük ve geri alınabilir yamalar ister.', perms: ['file', 'terminal', 'search'], when: 'her zaman' },
+  { name: 'Tester', duty: 'Uygulamayı ayağa kaldırır, test koşar; kanıtsız başarı iddiasını kabul etmez.', perms: ['terminal', 'test', 'search'], when: 'her zaman' },
+  { name: 'Debugger', duty: 'Tamirci değil, dedektif: kök neden → minimal yama → yeniden test.', perms: ['file', 'terminal', 'test'], when: 'hata olunca' },
+  { name: 'Helper', duty: 'Doküman ve araştırma desteği verir; yapılmış gibi rapor vermez.', perms: ['search'], when: 'hata olunca' },
+];
+
+/* ------------------------------------------------------------------ */
+/*  Küçük yardımcılar                                                  */
+/*  Ana uygulama                                                       */
+/* ------------------------------------------------------------------ */
+
+/* Yol/host tabanlı görünüm: /download sayfası, docs alt alan adı veya /docs yolu. */
+function currentRoute(): 'home' | 'download' | 'docs' {
+  if (typeof window === 'undefined') return 'home';
+  const firstLabel = window.location.hostname.split('.')[0] ?? '';
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (firstLabel.startsWith('docs') || firstLabel.includes('-docs') || path === '/docs' || path.startsWith('/docs/')) {
+    return 'docs';
+  }
+  return path === '/download' ? 'download' : 'home';
+}
+
+export default function App() {
+  const route = currentRoute();
+  const reduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const scrollProgress = useSpring(scrollYProgress, { stiffness: 120, damping: 24, mass: 0.4 });
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [os, setOs] = useState<OSKey>(() =>
+    typeof localStorage !== 'undefined' && localStorage.getItem('coderlost.download.os') === 'windows' ? 'windows' : 'linux',
+  );
+  const [inspect, setInspect] = useState<PackageKind | null>(null);
+  const [busy, setBusy] = useState<PackageKind | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [downloaded, setDownloaded] = useState<{ filename: string; hash: string } | null>(null);
+  const [toast, setToast] = useState('');
+  const [accent, setAccent] = useState<AccentId>(() => {
+    const saved = localStorage.getItem('coderlost.site.accent');
+    return ACCENTS.some((a) => a.id === saved) ? (saved as AccentId) : 'phosphor';
+  });
+
+  useEffect(() => { localStorage.setItem('coderlost.download.os', os); }, [os]);
+  useEffect(() => { localStorage.setItem('coderlost.site.accent', accent); }, [accent]);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(''), 3600);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  const notify = (text: string) => setToast(text);
+  const copy = async (value: string, label: string) => {
+    try { await copyText(value); notify(`${label} kopyalandı`); }
+    catch { notify('Kopyalama izni yok'); }
+  };
+
+  const download = async (kind: PackageKind) => {
+    if (busy) return;
+    setBusy(kind);
+    setProgress(0);
+    try {
+      const blob = await createSourcePackage(kind, setProgress);
+      const filename = kind === 'desktop' ? 'Coderlost-Desktop-v1.0.0.zip' : 'Coderlost-CLI-v2.0.0.zip';
+      saveBlob(blob, filename);
+      let hash = '';
+      try { hash = await sha256(blob); } catch { hash = ''; }
+      setDownloaded({ filename, hash });
+      notify(`${filename} indirildi`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'ZIP hazırlanırken hata oluştu');
+    } finally {
+      setBusy(null);
+      setProgress(100);
+    }
+  };
+
+  const guide = INSTALL_GUIDES[os];
+  const buildCommand = os === 'linux' ? 'bash build.sh' : 'powershell -ExecutionPolicy Bypass -File .\\build.ps1';
+
+  if (route === 'download') return <DownloadPage />;
+  if (route === 'docs') return <DocsPage />;
+
+  return (
+    <MotionConfig reducedMotion="user">
+    <div className="site-shell" data-accent={accent}>
+      <motion.div className="scroll-progress" style={{ scaleX: scrollProgress }} />
+      <a className="skip-link" href="#features">İçeriğe atla</a>
+
+      {/* ---------- Navigasyon ---------- */}
+      <header className={scrolled ? "site-nav nav-scrolled" : "site-nav"}>
+        <div className="nav-inner">
+          <a className="site-brand" href="#top" aria-label="Coderlost ana sayfa">
+            <span className="brand-mark">&gt;_</span>
+            <span>Coderlost</span>
+          </a>
+          <nav className="site-links" aria-label="Bölümler">
+            <a href="#demo">Canlı demo</a>
+            <a href="#features">Özellikler</a>
+            <a href="#system">Sistem</a><a href="#terminal">Terminal</a>
+            <a href="#providers">Sağlayıcılar</a>
+            <a href="#download">İndir</a>
+            <a href={DOCS_URL}>Docs</a>
+          </nav>
+          <div className="nav-actions">
+            <div className="theme-switcher" role="group" aria-label="Tema rengi">
+              {ACCENTS.map((a) => (
+                <button
+                  key={a.id} type="button"
+                  className={`theme-dot ${accent === a.id ? 'active' : ''}`}
+                  style={{ background: a.hex }}
+                  onClick={() => setAccent(a.id)}
+                  aria-label={`${a.label} tema rengi`}
+                  aria-pressed={accent === a.id}
+                  title={a.label}
+                />
+              ))}
+            </div>
+            <a className="btn-primary btn-sm" href="/download">
+              <Download size={15} /> İndir
+            </a>
+            <button
+              type="button" className="menu-btn" aria-label={menuOpen ? 'Menüyü kapat' : 'Menüyü aç'} aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              {menuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+          </div>
+        </div>
+        {menuOpen && (
+          <nav className="mobile-menu" aria-label="Mobil menü" onClick={() => setMenuOpen(false)}>
+            <a href="#demo">Canlı demo</a>
+            <a href="#features">Özellikler</a>
+            <a href="#system">Sistem</a><a href="#terminal">Terminal</a>
+            <a href="#providers">Sağlayıcılar</a>
+            <a href="#download">İndir</a>
+            <a href={DOCS_URL}>Docs</a>
+          </nav>
+        )}
+      </header>
+
+      {/* ---------- Hero + canlı demo ---------- */}
+      <section className="hero" id="top">
+        <div className="hero-glow" aria-hidden="true" />
+        <div className="hero-grid">
+          <div className="hero-copy">
+            <motion.p
+              className="hero-badge"
+              initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5 }}
+            >
+              <span className="live-dot" /> Desktop · CLI · WebSocket köprüsü
+            </motion.p>
+            <motion.h1
+              initial={reduceMotion ? false : { opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.65, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+            >
+              Ajanlar çalışsın,
+              <span className="accent-line">siz odakta kalın.</span>
+            </motion.h1>
+            <motion.p
+              className="hero-sub"
+              initial={reduceMotion ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.6, delay: 0.3 }}
+            >
+              Coderlost; sınırsız ajan ve API anahtarı havuzuyla çalışan, her adımı
+              checkpoint’le kaydeden yerel bir yapay zekâ çalışma alanı. Single modda hız,
+              Multi modda kontrollü güç — sohbet balonları değil, durum fişleri ve kanıt.
+            </motion.p>
+            <motion.div
+              className="hero-actions"
+              initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, delay: 0.42 }}
+            >
+              <a className="btn-primary" href={APPIMAGE_URL} download>
+                <Download size={17} /> AppImage indir
+              </a>
+              <a className="btn-secondary" href={SETUP_EXE_URL} download>
+                <Monitor size={16} /> Windows .exe
+              </a>
+              <a className="btn-ghost" href="#terminal">
+                <Play size={16} /> Terminali dene
+              </a>
+            </motion.div>
+            <dl className="hero-stats">
+              <div><dt><CountUp value={14} /></dt><dd>sağlayıcı kataloğu</dd></div>
+              <div><dt><CountUp value={4} /></dt><dd>hazır ajan rolü</dd></div>
+              <div><dt>0</dt><dd>CLI için pip paketi</dd></div>
+              <div><dt>1</dt><dd>komutla desktop build</dd></div>
+            </dl>
+          </div>
+
+          <motion.div
+            initial={reduceMotion ? false : { opacity: 0, y: 28 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="demo-float-wrap">
+              <DemoWindow />
+                                        </div>
+          </motion.div>
+        </div>
+        <a className="hero-scroll" href="#features"><span>Keşfet</span><ArrowDown size={15} /></a>
+      </section>
+
+      {/* ---------- Sağlayıcı şeridi ---------- */}
+      <div className="marquee" aria-hidden="true">
+        <div className="marquee-track">
+          {[0, 1].map((copyIndex) => (
+            <span className="marquee-group" key={copyIndex}>
+              {PROVIDERS.map((p) => <span className="marquee-item" key={`${copyIndex}-${p.name}`}>{p.name}</span>)}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* ---------- Özellikler ---------- */}
+      <section className="section" id="features">
+        <SectionHead
+          eyebrow="01 / Neden Coderlost"
+          title={<>Az geçmiş.<br />Çok kanıt.</>}
+          sub="Başkası “yaptım” der; Coderlost kanıt ister. Test çıkışı, git diff’i ve checkpoint’i olmadan iş bitmiş sayılmaz."
+        />
+        <div className="features-grid">
+          {FEATURES.map((f, i) => (
+            <Reveal key={f.title} delay={(i % 3) * 0.08}>
+              <article
+                className="feature-card"
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+                  e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
+                }}
+              >
+                <span className="feature-icon"><f.icon size={20} /></span>
+                <h3>{f.title}</h3>
+                <p>{f.text}</p>
+              </article>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+
+      {/* ---------- Sistem (interaktif sekmeler) ---------- */}
+      <section className="section section-alt" id="system">
+        <SectionHead
+          eyebrow="02 / Sistem"
+          title="Sohbet yok. Sadece durum."
+          sub="Üç mekanizma, tek disiplin: her şey kayda geçsin, hiçbir şey sessizce kaybolmasın."
+        />
+        <SystemTabs />
+      </section>
+
+      {/* ---------- Canlı terminal ---------- */}
+      <section className="section" id="terminal">
+        <SectionHead
+          eyebrow="03 / Canlı terminal"
+          title="Komutları burada dene."
+          sub="Bu küçük terminal, gerçek CLI davranışını tarayıcıda simüle eder — aynı komutlar, aynı rapor dili. Gerçek iş bilgisayarındaki kabuk.py ile olur."
+        />
+        <TerminalSim />
+      </section>
+
+      {/* ---------- Sağlayıcılar ---------- */}
+      <section className="section" id="providers">
+        <SectionHead
+          eyebrow="04 / Sağlayıcı havuzu"
+          title="14 servis, tek havuz."
+          sub="Aynı sağlayıcıya sınırsız anahtar ekle; havuz rotasyon, cooldown ve offline düşüşü otomatik yönetir. Özel OpenAI-uyumlu uç nokta da ekleyebilirsin."
+        />
+        <ProvidersExplorer />
+      </section>
+
+      {/* ---------- Roller ---------- */}
+      <section className="section section-alt" id="roles">
+        <SectionHead
+          eyebrow="05 / Hazır roller"
+          title="Dört uzman, tek pipeline."
+          sub="Roller config’den düzenlenebilir; koşula bağlı olarak devreye girerler — Debugger ve Helper yalnızca hata olunca sahnede."
+        />
+        <div className="roles-grid">
+          {ROLES.map((role, i) => (
+            <Reveal key={role.name} delay={i * 0.07}>
+              <article className="role-card">
+                <header>
+                  <span className="role-avatar"><Bot size={17} /></span>
+                  <div>
+                    <h3>{role.name}</h3>
+                    <span className="role-when">{role.when}</span>
+                  </div>
+                </header>
+                <p>{role.duty}</p>
+                <div className="perm-chips">
+                  {role.perms.map((perm) => <span className="perm-chip" key={perm}>{perm}</span>)}
+                </div>
+              </article>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+
+      {/* ---------- İndir ---------- */}
+      <section className="section" id="download">
+        <div className="download-head">
+          <SectionHead eyebrow="06 / İndir" title="Kendi makinenizde çalıştırın." />
+          <div className="os-tabs" role="group" aria-label="İşletim sistemi seçimi">
+            {(Object.keys(INSTALL_GUIDES) as OSKey[]).map((key) => (
+              <button type="button" key={key} className={os === key ? 'active' : ''} onClick={() => setOs(key)} aria-pressed={os === key}>
+                {key === 'linux' ? <Terminal size={15} /> : <Monitor size={15} />}
+                {INSTALL_GUIDES[key].short}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="download-grid">
+          <Reveal>
+            <article className="artifact-card">
+              <header className="artifact-head">
+                <span className="artifact-icon">{os === 'linux' ? <Terminal size={22} /> : <Monitor size={22} />}</span>
+                <div>
+                  <strong>{os === 'linux' ? 'Coderlost Desktop — Linux' : 'Coderlost Desktop — Windows'}</strong>
+                  <code>{guide.requirement}</code>
+                </div>
+              </header>
+              <p className="artifact-text">
+                Platforma uygun pakete tek tıkla derleyip çalıştırmak için gereken her şey:
+                `core/` motoru, FastAPI köprüsü, Electron arayüzü ve işletim sistemine özel başlatıcı.
+              </p>
+              <div className="artifact-actions">
+                <a
+                  className="btn-primary"
+                  href={os === 'linux' ? APPIMAGE_URL : SETUP_EXE_URL}
+                  download
+                >
+                  <Download size={16} /> {os === 'linux' ? 'AppImage indir · 146 MB' : 'Windows .exe indir · 104 MB'}
+                </a>
+                <button type="button" className="btn-secondary" disabled={Boolean(busy)} onClick={() => void download('desktop')}>
+                  <Download size={16} /> {busy === 'desktop' ? `ZIP hazırlanıyor %${progress}` : 'Desktop kaynak ZIP indir'}
+                </button>
+                <button type="button" className="btn-ghost" onClick={() => setInspect('desktop')}>
+                  <Package size={16} /> Paket içeriğine bak
+                </button>
+              </div>
+              <p className="artifact-text">
+                {os === 'linux'
+                  ? 'Hazır AppImage: indir, chmod +x yap ve çalıştır. Python kurulumu gerekmez.'
+                  : 'Hazır kurulum: Setup .exe kullanıcı bazlı kurulur. Python kurulumu gerekmez.'}
+              </p>
+              <div className="artifact-meta">
+                <span>{os === 'linux' ? 'Hazır AppImage · 146 MB' : 'Hazır Setup .exe · 104 MB'}</span>
+                <span>GitHub Release</span>
+                <span>{formatBytes(packageBytes('desktop'))}</span>
+                <span>{packageFiles('desktop').length} dosya</span>
+                <span>secret içermez</span>
+                <span>keys.json dâhil değil</span>
+              </div>
+              <button type="button" className="btn-ghost" disabled={Boolean(busy)} onClick={() => void download('cli')}>
+                <Terminal size={15} /> Yalnızca CLI istersen: Coderlost-CLI-v2.0.0.zip <ArrowRight size={14} />
+              </button>
+            </article>
+          </Reveal>
+
+          <Reveal delay={0.1}>
+            <div className="guide-panel">
+              <ol className="step-list">
+                {guide.steps.map((step, i) => (
+                  <li key={step}><span>{i + 1}</span><p>{step}</p></li>
+                ))}
+              </ol>
+              <CommandBlock label="BAŞLAT" command={guide.command} onCopy={copy} />
+              <CommandBlock label="CLI KURULUM" command={guide.cliCommand} onCopy={copy} />
+              <CommandBlock label="MASAÜSTÜ BUILD" command={buildCommand} onCopy={copy} />
+            </div>
+          </Reveal>
+        </div>
+
+        <AnimatePresence>
+          {downloaded && (
+            <motion.div
+              className="download-proof"
+              initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }}
+            >
+              <CheckCircle2 size={18} />
+              <div>
+                <strong>{downloaded.filename}</strong>
+                <code>{downloaded.hash ? `SHA-256 ${downloaded.hash}` : 'SHA-256 bu tarayıcıda hesaplanamadı'}</code>
+              </div>
+              <button type="button" onClick={() => setDownloaded(null)} aria-label="Kapat"><X size={16} /></button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </section>
+
+      {/* ---------- SSS ---------- */}
+      <section className="section section-alt" id="faq">
+        <SectionHead eyebrow="07 / SSS" title="Aklına takılanlar" />
+        <FaqList />
+      </section>
+
+      {/* ---------- Footer ---------- */}
+      <footer className="site-footer">
+        <div className="footer-brand">
+          <a className="site-brand" href="#top"><span className="brand-mark">&gt;_</span><span>Coderlost</span></a>
+          <p>Dinamik çoklu ajan · API havuzu · checkpoint</p>
+        </div>
+        <nav className="footer-links" aria-label="Alt bilgi">
+          <a href="#demo">Demo</a>
+          <a href="#features">Özellikler</a>
+          <a href="#providers">Sağlayıcılar</a>
+          <a href="#download">İndir</a>
+          <a href="/download">İndirme sayfası</a>
+          <a href={DOCS_URL}>Docs</a>
+        </nav>
+        <button type="button" className="btn-ghost" disabled={Boolean(busy)} onClick={() => void download('cli')}>
+          <Terminal size={15} /> CLI ZIP <ArrowRight size={14} />
+        </button>
+      </footer>
+
+      <BackToTop />
+      {busy && (
+        <div className="build-progress" role="status" aria-label={`ZIP hazırlanıyor, yüzde ${progress}`}>
+          <div style={{ width: `${progress}%` }} />
+          <span>ZIP paketleniyor</span><span>%{progress}</span>
+        </div>
+      )}
+      <PackageModal
+        kind={inspect}
+        onClose={() => setInspect(null)}
+        onDownload={(kind) => { setInspect(null); void download(kind); }}
+        busy={Boolean(busy)}
+      />
+      <AnimatePresence>
+        {toast && (
+          <motion.div className="site-toast" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }}>
+            <CheckCircle2 size={16} /> {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+    </MotionConfig>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Başa dön butonu                                                    */
+/* ------------------------------------------------------------------ */
+
+function BackToTop() {
+  const reduce = useReducedMotion();
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setShow(window.scrollY > 750);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  return (
+    <AnimatePresence>
+      {show && (
+        <motion.button
+          type="button" className="back-top" aria-label="Başa dön"
+          initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 14 }}
+          onClick={() => window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })}
+        >
+          <ChevronUp size={20} />
+        </motion.button>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function CommandBlock({ label, command, onCopy }: { label: string; command: string; onCopy: (v: string, l: string) => Promise<void> }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const handle = async () => {
+    await onCopy(command, label);
+    setCopied(true);
+    timer.current = window.setTimeout(() => setCopied(false), 1600);
+  };
+  return (
+    <div className="command-block">
+      <header>
+        <span>{label}</span>
+        <button
+          type="button"
+          className={copied ? 'copied' : undefined}
+          onClick={() => void handle()}
+        >
+          {copied ? <><Check size={13} /> Kopyalandı</> : <><Clipboard size={13} /> Kopyala</>}
+        </button>
+      </header>
+      <code>{command}</code>
+    </div>
+  );
+}
+
+========================================================================
+DOSYA: src/index.css
+========================================================================
+
+@import "tailwindcss";
+
+/* ============================================================
+   Coderlost sitesi — tasarım sistemi
+   Koyu zemin, fosfor yeşili kimlik, okunabilir tipografi.
+   ============================================================ */
+
+:root {
+  color-scheme: dark;
+  --bg: #07090b;
+  --bg-soft: #0a0d10;
+  --panel: #10141a;
+  --panel-2: #141a21;
+  --line: #232c35;
+  --line-soft: #171e25;
+  --text: #eef2f4;
+  --muted: #a4b0ba;
+  --dim: #93a3af;
+  --accent: #b7ed73;
+  --accent-rgb: 183, 237, 115;
+  --accent-ink: #17230b;
+  --cyan: #6ee7ff;
+  --amber: #fbbf24;
+  --red: #f87171;
+  --radius: 14px;
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+
+/* ---------- Tema renkleri (nav'dan seçilir, tercihin saklanır) ---------- */
+.site-shell[data-accent="ice"]   { --accent: #6ee7ff; --accent-rgb: 110, 231, 255; --accent-ink: #03222e; }
+.site-shell[data-accent="amber"] { --accent: #fbbf24; --accent-rgb: 251, 191, 36;  --accent-ink: #2a1a00; }
+.site-shell[data-accent="violet"]{ --accent: #c4b5fd; --accent-rgb: 196, 181, 253; --accent-ink: #1e1033; }
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; background: var(--bg); }
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+button, a, input { font: inherit; }
+button { color: inherit; cursor: pointer; }
+button:disabled { cursor: wait; opacity: 0.65; }
+a { color: inherit; text-decoration: none; }
+button:focus-visible, a:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+::selection { background: rgba(var(--accent-rgb), 0.25); }
+
+h1, h2, h3 { font-family: "Space Grotesk", "Inter", sans-serif; }
+code, .eyebrow, .hero-badge { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+
+.site-shell {
+  min-height: 100vh;
+  overflow-x: clip;
+  background-color: var(--bg);
+  background-image: url("data:image/svg+xml,%3Csvg width='72' height='72' viewBox='0 0 72 72' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M72 0H0V72' fill='none' stroke='%23131a20' stroke-width='.8'/%3E%3C/svg%3E");
+}
+
+/* ---------- Kaydırma ilerleme çubuğu ---------- */
+.scroll-progress {
+  position: fixed; top: 0; left: 0; right: 0; height: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--cyan));
+  transform-origin: 0 50%;
+  z-index: 200;
+}
+
+/* ---------- Navigasyon ---------- */
+.site-nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  background: rgba(7, 9, 11, 0.78);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line-soft);
+}
+.nav-inner {
+  display: flex; align-items: center; justify-content: space-between; gap: 24px;
+  max-width: 1240px; margin: 0 auto; height: 68px; padding: 0 24px;
+}
+.site-brand { display: inline-flex; align-items: center; gap: 11px; font-family: "Space Grotesk", sans-serif; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+.brand-mark {
+  display: grid; place-items: center; width: 34px; height: 34px;
+  border: 1px solid #3a4a2b; border-radius: 9px;
+  color: var(--accent); font-family: "IBM Plex Mono", monospace; font-size: 12px; font-weight: 600;
+  background: rgba(var(--accent-rgb), 0.06);
+}
+.site-links { display: flex; gap: 30px; }
+.site-links a { color: var(--muted); font-size: 14px; font-weight: 500; transition: color 0.15s; }
+.site-links a:hover { color: var(--accent); }
+.nav-actions { display: flex; align-items: center; gap: 10px; }
+.menu-btn { display: none; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); padding: 8px; }
+.mobile-menu {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 12px 24px 18px; border-top: 1px solid var(--line-soft);
+}
+.mobile-menu a { padding: 10px 4px; color: var(--muted); font-size: 15px; font-weight: 500; }
+.mobile-menu a:hover { color: var(--accent); }
+
+/* ---------- Butonlar ---------- */
+.btn-primary, .btn-secondary, .btn-ghost {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  min-height: 48px; padding: 12px 22px; border-radius: 11px;
+  font-size: 15px; font-weight: 600; line-height: 1.2;
+  transition: transform 0.15s, background 0.15s, border-color 0.15s, color 0.15s;
+}
+.btn-primary { border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+.btn-secondary { border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+.btn-secondary:hover:not(:disabled) { border-color: #3d4a55; transform: translateY(-1px); }
+.btn-ghost { border: 0; background: transparent; color: var(--muted); min-height: 40px; padding: 8px 10px; font-size: 14px; }
+.btn-ghost:hover:not(:disabled) { color: var(--accent); }
+.btn-sm { min-height: 40px; padding: 9px 16px; font-size: 14px; border-radius: 9px; }
+
+/* ---------- Hero ---------- */
+.hero { position: relative; padding: 150px 24px 90px; }
+.hero-glow {
+  position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(circle at 78% 32%, rgba(var(--accent-rgb), 0.09), transparent 42%),
+    radial-gradient(circle at 12% 78%, rgba(110, 231, 255, 0.05), transparent 40%);
+}
+.hero-grid {
+  position: relative; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 56px; align-items: center; max-width: 1240px; margin: 0 auto;
+}
+.hero-badge {
+  display: inline-flex; align-items: center; gap: 9px;
+  margin: 0 0 24px; padding: 7px 14px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--panel);
+  color: var(--muted); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase;
+}
+.live-dot {
+  display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.7);
+  animation: pulse 2.2s ease-in-out infinite; flex: none;
+}
+.hero h1 { margin: 0; font-size: clamp(2.9rem, 5.6vw, 4.6rem); font-weight: 700; line-height: 1.02; letter-spacing: -0.035em; }
+.accent-line { display: block; color: var(--accent); }
+.hero-sub { max-width: 560px; margin: 24px 0 0; color: var(--muted); font-size: 17px; line-height: 1.7; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+.hero-stats {
+  display: grid; grid-template-columns: repeat(4, auto); gap: 28px;
+  margin: 40px 0 0; padding-top: 26px; border-top: 1px solid var(--line-soft);
+  justify-content: start;
+}
+.hero-stats dt { font-family: "Space Grotesk", sans-serif; font-size: 30px; font-weight: 700; color: var(--text); line-height: 1; }
+.hero-stats dd { margin: 6px 0 0; color: var(--dim); font-size: 13px; }
+.hero-scroll {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 8px;
+  margin-top: 70px; color: var(--dim); font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase;
+}
+.hero-scroll svg { color: var(--accent); animation: bob 1.8s ease-in-out infinite; }
+
+/* ---------- Canlı demo penceresi ---------- */
+.demo-window {
+  overflow: hidden; border: 1px solid #2c3a2e; border-radius: var(--radius);
+  background: #0b0e11; box-shadow: 0 40px 120px rgba(0, 0, 0, 0.55);
+}
+.demo-topbar {
+  display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 16px;
+  border-bottom: 1px solid var(--line-soft); background: rgba(255,255,255,0.015);
+}
+.demo-brand { font-size: 14px; font-weight: 700; font-family: "Space Grotesk", sans-serif; }
+.demo-model { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.demo-body { display: grid; grid-template-columns: 208px 1fr; min-height: 430px; }
+.demo-agents { padding: 16px 10px; border-right: 1px solid var(--line-soft); background: #0d1114; }
+.demo-agents > header { margin: 0 8px 14px; color: var(--dim); font-family: "IBM Plex Mono", monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; }
+.agent-row {
+  display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 8px;
+  padding: 11px 9px; margin-bottom: 6px; border: 1px solid transparent; border-radius: 9px;
+  transition: border-color 0.25s, background 0.25s, opacity 0.25s;
+}
+.agent-row.state-active { border-color: rgba(var(--accent-rgb), 0.28); background: rgba(var(--accent-rgb), 0.05); }
+.agent-row.state-done { opacity: 0.85; }
+.agent-row.state-idle { opacity: 0.55; }
+.agent-meta strong { display: block; font-size: 14px; font-weight: 600; line-height: 1.3; }
+.agent-meta code { display: block; margin-top: 2px; color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-state { display: grid; place-items: center; color: var(--dim); }
+.state-done .agent-state { color: var(--accent); }
+.idle-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--dim); }
+.spinner { width: 13px; height: 13px; border: 2px solid rgba(var(--accent-rgb),0.25); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; }
+.agent-wave { display: flex; align-items: flex-end; gap: 2.5px; height: 12px; }
+.agent-wave i { width: 3px; height: 12px; border-radius: 2px; background: var(--accent); animation: wave 1.1s ease-in-out infinite; }
+.agent-wave i:nth-child(2) { animation-delay: 0.15s; }
+.agent-wave i:nth-child(3) { animation-delay: 0.3s; }
+
+.demo-main { padding: 22px; min-height: 430px; }
+.demo-block { margin-bottom: 20px; }
+.demo-block > span { display: block; margin-bottom: 6px; color: var(--dim); font-family: "IBM Plex Mono", monospace; font-size: 12px; }
+.demo-block p { margin: 0; font-size: 15px; line-height: 1.55; }
+.block-user p { font-family: "IBM Plex Mono", monospace; font-size: 14.5px; color: var(--text); }
+.block-note { padding-top: 16px; border-top: 1px solid var(--line-soft); }
+.block-note code { color: var(--accent); font-size: 13px; }
+.block-note p { margin-top: 4px; color: var(--muted); font-family: "IBM Plex Mono", monospace; font-size: 13.5px; }
+.block-diff { overflow: hidden; border: 1px solid var(--line); border-radius: 10px; }
+.block-diff header {
+  display: flex; align-items: center; gap: 7px; padding: 10px 14px;
+  border-bottom: 1px solid var(--line-soft); color: var(--muted);
+  font-family: "IBM Plex Mono", monospace; font-size: 12.5px;
+}
+.block-diff pre { margin: 0; padding: 14px; overflow-x: auto; background: #080a0c; font-family: "IBM Plex Mono", monospace; font-size: 13px; line-height: 1.75; }
+.diff-ctx { color: var(--dim); }
+.diff-del { display: inline-block; width: 100%; color: #fca5a5; background: rgba(248, 113, 113, 0.08); }
+.diff-add { display: inline-block; width: 100%; color: #bef264; background: rgba(var(--accent-rgb), 0.09); }
+.block-terminal {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  padding: 13px 15px; border: 1px solid var(--line-soft); border-radius: 9px; background: #090b0d;
+}
+.block-terminal code { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13.5px; }
+.block-terminal strong { color: var(--accent); font-size: 13.5px; font-weight: 600; font-family: "IBM Plex Mono", monospace; }
+.block-done { display: flex; align-items: center; gap: 11px; padding: 15px 17px; border: 1px solid rgba(var(--accent-rgb),0.3); border-radius: 10px; background: rgba(var(--accent-rgb),0.05); }
+.block-done svg { color: var(--accent); flex: none; }
+.block-done p { font-size: 14.5px; font-weight: 500; }
+
+.demo-foot {
+  display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 10px 16px;
+  border-top: 1px solid var(--line-soft);
+}
+.mode-switch { display: flex; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
+.mode-switch button { border: 0; border-radius: 6px; padding: 7px 14px; color: var(--dim); background: transparent; font-size: 13px; font-weight: 600; transition: background 0.15s, color 0.15s; }
+.mode-switch button.active { color: var(--text); background: var(--panel-2); }
+.demo-dots { display: flex; gap: 7px; margin-left: auto; }
+.demo-dot { width: 10px; height: 10px; padding: 0; border: 0; border-radius: 50%; background: #2b353e; transition: background 0.2s, transform 0.2s; }
+.demo-dot.active { background: var(--accent); transform: scale(1.25); }
+.play-btn { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--muted); }
+.play-btn:hover { color: var(--accent); border-color: #3d4a55; }
+.demo-foot-label { color: var(--dim); font-size: 13px; }
+
+/* ---------- Sağlayıcı şeridi ---------- */
+.marquee { overflow: hidden; padding: 20px 0; border-block: 1px solid var(--line-soft); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.marquee-track { display: flex; width: max-content; animation: marquee 36s linear infinite; }
+.marquee-track:hover { animation-play-state: paused; }
+.marquee-group { display: flex; align-items: center; }
+.marquee-item { margin: 0 26px; color: var(--dim); font-family: "Space Grotesk", sans-serif; font-size: 16px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; transition: color 0.15s; }
+.marquee-item:hover { color: var(--accent); }
+
+/* ---------- Bölümler ---------- */
+.section { max-width: 1240px; margin: 0 auto; padding: 110px 24px; }
+.section-alt { max-width: none; background: rgba(255,255,255,0.012); border-block: 1px solid var(--line-soft); }
+.section-alt > * { max-width: 1240px; margin-inline: auto; }
+.section-head { max-width: 720px; margin-bottom: 54px; }
+.eyebrow { margin: 0 0 16px; color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; }
+.section-head h2 { margin: 0; font-size: clamp(2.1rem, 4vw, 3.2rem); font-weight: 700; line-height: 1.08; letter-spacing: -0.03em; }
+.section-sub { margin: 18px 0 0; color: var(--muted); font-size: 16.5px; line-height: 1.7; }
+
+/* ---------- Özellik kartları ---------- */
+.features-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.feature-card {
+  height: 100%; padding: 28px; border: 1px solid var(--line-soft); border-radius: var(--radius);
+  background: var(--panel); transition: transform 0.2s, border-color 0.2s;
+}
+.feature-card:hover { transform: translateY(-4px); border-color: #33402c; }
+.feature-icon {
+  display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 18px;
+  border: 1px solid #39452d; border-radius: 12px; color: var(--accent); background: rgba(var(--accent-rgb),0.06);
+}
+.feature-card h3 { margin: 0 0 10px; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
+.feature-card p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.7; }
+
+/* ---------- Sistem sekmeleri ---------- */
+.system-layout { display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 44px; align-items: start; }
+.system-tabs { display: grid; gap: 12px; }
+.system-tab {
+  display: flex; align-items: center; gap: 15px; width: 100%; text-align: left;
+  padding: 19px 20px; border: 1px solid var(--line-soft); border-radius: var(--radius);
+  background: var(--panel); color: var(--muted); transition: border-color 0.2s, background 0.2s, color 0.2s;
+}
+.system-tab > svg:first-child { color: var(--accent); flex: none; }
+.system-tab strong { display: block; color: var(--text); font-size: 16px; }
+.system-tab small { display: block; margin-top: 2px; color: var(--dim); font-size: 13px; }
+.system-tab .system-tab-arrow { margin-left: auto; opacity: 0; transition: opacity 0.2s, transform 0.2s; color: var(--accent); flex: none; }
+.system-tab:hover { border-color: #33402c; }
+.system-tab.active { border-color: rgba(var(--accent-rgb),0.45); background: rgba(var(--accent-rgb),0.04); color: var(--text); }
+.system-tab.active .system-tab-arrow { opacity: 1; transform: translateX(3px); }
+.system-panel { padding: 32px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--panel); min-height: 340px; }
+.system-panel h3 { margin: 0 0 12px; font-size: 24px; letter-spacing: -0.02em; }
+.system-panel > p { margin: 0 0 26px; color: var(--muted); font-size: 15.5px; line-height: 1.75; }
+.fixture-rows { border: 1px solid var(--line); border-radius: 11px; overflow: hidden; background: #0a0c0e; }
+.fixture-rows > div { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 14px; padding: 15px 18px; border-bottom: 1px solid var(--line-soft); }
+.fixture-rows > div:last-child { border-bottom: 0; }
+.fixture-rows span { color: var(--dim); font-family: "IBM Plex Mono", monospace; font-size: 13px; }
+.fixture-rows strong { color: var(--accent); font-size: 14.5px; font-weight: 600; font-family: "IBM Plex Mono", monospace; }
+.fixture-rows code { color: #c3ced6; font-size: 14px; }
+.approval-card { border: 1px solid rgba(251,191,36,0.35); border-radius: 12px; background: rgba(251,191,36,0.04); padding: 18px; }
+.approval-card header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.approval-card header svg { color: var(--amber); }
+.approval-card header code { font-size: 15px; font-weight: 600; }
+.approval-card p { margin: 0 0 18px; color: var(--muted); font-size: 14.5px; }
+.badge { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 600; }
+.badge-warn { border-color: rgba(251,191,36,0.45); color: var(--amber); }
+.approval-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.approval-result { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14.5px; font-weight: 500; }
+.approval-result.approved { color: var(--accent); }
+.approval-result.rejected { color: var(--amber); }
+.approval-result .btn-ghost { margin-left: auto; }
+.checkpoint-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.checkpoint-list li { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 14px 16px; border: 1px solid var(--line-soft); border-radius: 10px; background: #0a0c0e; }
+.checkpoint-list code { color: var(--accent); font-size: 14px; font-weight: 600; }
+.checkpoint-list span { color: var(--muted); font-size: 13.5px; }
+
+/* ---------- Sağlayıcı keşfi ---------- */
+.providers-tools { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 26px; }
+.filter-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  padding: 9px 18px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel);
+  color: var(--muted); font-size: 14px; font-weight: 600; transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.chip:hover { border-color: #3d4a55; color: var(--text); }
+.chip.active { border-color: var(--accent); background: rgba(var(--accent-rgb),0.1); color: var(--accent); }
+.provider-search {
+  display: flex; align-items: center; gap: 10px; min-width: min(340px, 100%);
+  padding: 0 16px; height: 44px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); color: var(--dim);
+}
+.provider-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 14.5px; }
+.provider-search span { color: var(--dim); font-family: "IBM Plex Mono", monospace; font-size: 13px; }
+.providers-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.provider-card { padding: 20px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel); transition: border-color 0.2s, transform 0.2s; }
+.provider-card:hover { border-color: #33402c; transform: translateY(-3px); }
+.provider-card header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.provider-card header strong { font-size: 15.5px; }
+.provider-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--line); color: var(--accent); background: rgba(var(--accent-rgb),0.05); flex: none; }
+.provider-kind { margin-left: auto; padding: 3px 10px; border-radius: 999px; background: rgba(110,231,255,0.09); color: var(--cyan); font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.provider-kind.kind-local { background: rgba(var(--accent-rgb),0.1); color: var(--accent); }
+.provider-card code { color: var(--dim); font-size: 12.5px; word-break: break-all; }
+.providers-empty { grid-column: 1 / -1; margin: 0; padding: 36px; text-align: center; color: var(--dim); border: 1px dashed var(--line); border-radius: 12px; }
+
+/* ---------- Rol kartları ---------- */
+.roles-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.role-card { height: 100%; padding: 24px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--panel); }
+.role-card header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.role-avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; border: 1px solid #39452d; color: var(--accent); background: rgba(var(--accent-rgb),0.06); flex: none; }
+.role-card h3 { margin: 0; font-size: 17px; }
+.role-when { color: var(--dim); font-size: 12.5px; }
+.role-card p { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.65; }
+.perm-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.perm-chip { padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-family: "IBM Plex Mono", monospace; font-size: 12px; }
+
+/* ---------- İndir ---------- */
+.download-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; flex-wrap: wrap; margin-bottom: 48px; }
+.download-head .section-head { margin-bottom: 0; }
+.os-tabs { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.os-tabs button { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 9px; padding: 11px 20px; color: var(--dim); background: transparent; font-size: 14.5px; font-weight: 600; transition: background 0.15s, color 0.15s; }
+.os-tabs button.active { color: var(--text); background: var(--panel-2); }
+.download-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+.artifact-card { padding: 32px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.artifact-head { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.artifact-icon { display: grid; place-items: center; width: 54px; height: 54px; border: 1px solid #39452d; border-radius: 14px; color: var(--accent); background: rgba(var(--accent-rgb),0.06); flex: none; }
+.artifact-head strong { display: block; font-size: 17px; font-family: "Space Grotesk", sans-serif; }
+.artifact-head code { display: block; margin-top: 3px; color: var(--dim); font-size: 12.5px; }
+.artifact-text { margin: 0 0 26px; color: var(--muted); font-size: 15px; line-height: 1.7; }
+.artifact-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.artifact-meta { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--line-soft); color: var(--dim); font-family: "IBM Plex Mono", monospace; font-size: 12.5px; }
+.artifact-card .btn-ghost { margin-top: 14px; padding-left: 0; }
+.guide-panel { display: grid; gap: 12px; }
+.step-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 12px; }
+.step-list li { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel); }
+.step-list li > span {
+  display: grid; place-items: center; width: 34px; height: 34px; flex: none;
+  border-radius: 50%; border: 1px solid #39452d; color: var(--accent);
+  font-family: "IBM Plex Mono", monospace; font-size: 14px; font-weight: 700; background: rgba(var(--accent-rgb),0.06);
+}
+.step-list p { margin: 0; color: var(--muted); font-size: 14.5px; }
+.command-block { overflow: hidden; border: 1px solid var(--line); border-radius: 11px; background: #080a0c; }
+.command-block > header { display: flex; align-items: center; justify-content: space-between; padding: 9px 14px; border-bottom: 1px solid var(--line-soft); color: var(--dim); font-family: "IBM Plex Mono", monospace; font-size: 11.5px; letter-spacing: 0.12em; }
+.command-block > header button { display: inline-flex; align-items: center; gap: 6px; border: 0; color: var(--muted); background: transparent; font-size: 12.5px; font-weight: 600; padding: 4px 6px; }
+.command-block > header button:hover { color: var(--accent); }
+.command-block > code { display: block; overflow-x: auto; padding: 16px; color: var(--accent); font-family: "IBM Plex Mono", monospace; font-size: 14px; white-space: nowrap; }
+.download-proof {
+  display: flex; align-items: center; gap: 14px; margin-top: 20px; padding: 18px 20px;
+  border: 1px solid rgba(var(--accent-rgb),0.35); border-radius: 12px; background: rgba(var(--accent-rgb),0.05);
+}
+.download-proof > svg { color: var(--accent); flex: none; }
+.download-proof > div { min-width: 0; flex: 1; }
+.download-proof strong { display: block; font-size: 15px; }
+.download-proof code { display: block; margin-top: 4px; color: var(--muted); font-family: "IBM Plex Mono", monospace; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.download-proof button { border: 0; color: var(--muted); background: transparent; padding: 6px; }
+.download-proof button:hover { color: var(--text); }
+
+/* ---------- SSS ---------- */
+.faq-list { display: grid; gap: 12px; max-width: 840px; }
+.faq-item { border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--panel); overflow: hidden; transition: border-color 0.2s; }
+.faq-item.open { border-color: #33402c; }
+.faq-q {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%;
+  padding: 20px 24px; border: 0; background: transparent; text-align: left;
+  font-size: 16px; font-weight: 600; color: var(--text);
+}
+.faq-chevron { color: var(--accent); flex: none; transition: transform 0.25s; }
+.faq-item.open .faq-chevron { transform: rotate(180deg); }
+.faq-a p { margin: 0; padding: 0 24px 22px; color: var(--muted); font-size: 15px; line-height: 1.75; }
+
+/* ---------- Footer ---------- */
+.site-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 28px; flex-wrap: wrap;
+  max-width: 1240px; margin: 0 auto; padding: 44px 24px 54px; border-top: 1px solid var(--line-soft);
+}
+.footer-brand p { margin: 10px 0 0; color: var(--dim); font-size: 13.5px; }
+.footer-links { display: flex; gap: 24px; flex-wrap: wrap; }
+.footer-links a { color: var(--dim); font-size: 14px; }
+.footer-links a:hover { color: var(--accent); }
+
+/* ---------- Paket modalı (PackageModal bileşeni) ---------- */
+.package-modal-backdrop {
+  position: fixed; z-index: 150; inset: 0; display: grid; place-items: center; padding: 22px;
+  background: rgba(3, 5, 6, 0.84); backdrop-filter: blur(10px);
+}
+.package-modal {
+  display: flex; flex-direction: column; width: min(780px, 100%); max-height: 88vh; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--panel); box-shadow: 0 30px 100px rgba(0,0,0,0.6);
+}
+.package-modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 24px 26px; border-bottom: 1px solid var(--line-soft); }
+.package-modal-header h2 { margin: 0; font-size: 23px; letter-spacing: -0.02em; }
+.package-modal-header p:not(.eyebrow) { margin: 8px 0 0; color: var(--dim); font-size: 13.5px; }
+.package-modal-header .eyebrow { margin: 0 0 10px; color: var(--accent); font-family: "IBM Plex Mono", monospace; font-size: 11.5px; letter-spacing: 0.14em; }
+.round-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); background: transparent; }
+.round-icon:hover { color: var(--text); }
+.package-search { display: flex; align-items: center; gap: 11px; margin: 16px 20px; padding: 0 16px; height: 46px; border: 1px solid var(--line); border-radius: 11px; color: var(--dim); }
+.package-search input { min-width: 0; flex: 1; border: 0; outline: 0; color: var(--text); background: transparent; font-size: 14.5px; }
+.package-search span { font-family: "IBM Plex Mono", monospace; font-size: 12.5px; }
+.package-file-list { min-height: 0; flex: 1; overflow-y: auto; padding: 0 20px 14px; }
+.package-file { display: flex; align-items: center; gap: 11px; padding: 10px 4px; border-bottom: 1px solid var(--line-soft); }
+.package-file svg { color: var(--dim); flex: none; }
+.package-file code { min-width: 0; flex: 1; color: #c3ced6; font-family: "IBM Plex Mono", monospace; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.package-file span { color: var(--dim); font-family: "IBM Plex Mono", monospace; font-size: 12.5px; flex: none; }
+.package-modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 18px 22px; border-top: 1px solid var(--line-soft); }
+.package-modal-footer p { margin: 0; color: var(--dim); font-size: 13px; }
+.download-button {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 11px 20px;
+  border: 1px solid var(--accent); border-radius: 10px; background: var(--accent); color: var(--accent-ink);
+  font-size: 14.5px; font-weight: 600;
+}
+.download-button:hover:not(:disabled) { filter: brightness(1.08); }
+.download-button.compact { min-height: 42px; }
+
+/* ---------- Bildirimler ---------- */
+.site-toast, .build-progress {
+  position: fixed; z-index: 180; right: 20px; bottom: 20px;
+  display: flex; align-items: center; gap: 10px; padding: 14px 18px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2);
+  box-shadow: 0 18px 50px rgba(0,0,0,0.5); font-size: 14px; color: var(--text);
+}
+.site-toast svg { color: var(--accent); flex: none; }
+.build-progress { display: grid; min-width: 220px; grid-template-columns: 1fr auto; gap: 6px 14px; font-family: "IBM Plex Mono", monospace; font-size: 12.5px; color: var(--muted); }
+.build-progress > div { height: 3px; grid-column: 1 / -1; border-radius: 2px; background: var(--accent); transition: width 0.15s; }
+
+/* ---------- Animasyonlar ---------- */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes wave { 0%, 100% { transform: scaleY(0.35); opacity: 0.3; } 50% { transform: scaleY(1); opacity: 1; } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+/* ---------- Duyarlı düzen ---------- */
+@media (max-width: 1080px) {
+  .hero-grid { grid-template-columns: 1fr; gap: 48px; }
+  .hero-copy { max-width: 720px; }
+  .features-grid { grid-template-columns: repeat(2, 1fr); }
+  .providers-grid { grid-template-columns: repeat(3, 1fr); }
+  .roles-grid { grid-template-columns: repeat(2, 1fr); }
+  .system-layout { grid-template-columns: 1fr; }
+  .download-grid { grid-template-columns: 1fr; }
+  .site-links { display: none; }
+  .menu-btn { display: grid; place-items: center; }
+}
+@media (min-width: 1081px) { .mobile-menu { display: none; } }
+
+@media (max-width: 720px) {
+  .hero { padding: 118px 18px 64px; }
+  .nav-inner { padding: 0 18px; }
+  .nav-actions .btn-primary { display: none; }
+  .section { padding: 76px 18px; }
+  .demo-body { grid-template-columns: 1fr; min-height: 0; }
+  .demo-agents { display: grid; grid-template-columns: repeat(2, 1fr); border-right: 0; border-bottom: 1px solid var(--line-soft); }
+  .demo-agents > header { grid-column: 1 / -1; }
+  .agent-meta code { display: none; }
+  .demo-main { min-height: 340px; padding: 18px; }
+  .hero-stats { grid-template-columns: repeat(2, 1fr); gap: 20px; }
+  .features-grid, .providers-grid, .roles-grid { grid-template-columns: 1fr; }
+  .artifact-card { padding: 24px; }
+  .system-panel { padding: 24px; }
+  .demo-foot { flex-wrap: wrap; }
+  .demo-dots { margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .agent-wave, .marquee-track { animation: none; }
+}
+
+/* ---------- Tema seçici ---------- */
+.theme-switcher { display: flex; align-items: center; gap: 7px; padding: 0 4px; }
+.theme-dot {
+  width: 18px; height: 18px; padding: 0; border-radius: 50%;
+  border: 2px solid transparent; cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.theme-dot:hover { transform: scale(1.18); }
+.theme-dot.active { border-color: var(--panel); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.8); }
+
+/* ---------- Başa dön ---------- */
+.back-top {
+  position: fixed; left: 20px; bottom: 20px; z-index: 160;
+  display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%;
+  border: 1px solid rgba(var(--accent-rgb), 0.55); background: var(--panel-2); color: var(--accent);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5); cursor: pointer;
+  transition: transform 0.15s, background 0.15s;
+}
+.back-top:hover { transform: translateY(-3px); background: var(--panel); }
+
+/* ---------- Demo adım ilerlemesi ---------- */
+.demo-progress { display: flex; gap: 6px; padding: 14px 16px 0; }
+.demo-progress .seg { flex: 1; height: 4px; border-radius: 2px; background: #232d36; overflow: hidden; }
+.demo-progress .seg i { display: block; height: 100%; width: 0; background: var(--accent); }
+.demo-progress .seg.done i { width: 100%; }
+.demo-progress .seg.active i { animation: segfill 2.6s linear forwards; }
+@keyframes segfill { from { width: 0; } to { width: 100%; } }
+
+/* ---------- Özellik kartı spot ışığı ---------- */
+.feature-card { position: relative; overflow: hidden; }
+.feature-card::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(var(--accent-rgb), 0.13), transparent 65%);
+  opacity: 0; transition: opacity 0.25s;
+}
+.feature-card:hover::after { opacity: 1; }
+
+/* ---------- Havuz dağılım çubuğu ---------- */
+.pool-bar { margin-bottom: 24px; }
+.pool-track { display: flex; height: 14px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
+.pool-seg { height: 100%; }
+.pool-cloud { background: var(--cyan); }
+.pool-local { background: var(--accent); }
+.pool-labels { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 10px; color: var(--muted); font-size: 13px; }
+
+/* ---------- Canlı terminal ---------- */
+.terminal-window {
+  border: 1px solid #2c3a2e; border-radius: var(--radius); background: #080a0c;
+  overflow: hidden; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.45);
+}
+.term-head { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-bottom: 1px solid var(--line-soft); background: rgba(255, 255, 255, 0.015); }
+.term-dots { display: flex; gap: 7px; }
+.term-dots i { width: 11px; height: 11px; border-radius: 50%; background: #f87171; }
+.term-dots i:nth-child(2) { background: #fbbf24; }
+.term-dots i:nth-child(3) { background: var(--accent); }
+.term-title { color: var(--muted); font-family: "IBM Plex Mono", monospace; font-size: 13px; }
+.term-badge { margin-left: auto; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(var(--accent-rgb), 0.45); color: var(--accent); font-size: 12px; font-weight: 600; }
+.term-body {
+  padding: 20px 22px; height: 326px; overflow-y: auto;
+  font-family: "IBM Plex Mono", monospace; font-size: 13.5px; line-height: 1.8;
+  scrollbar-width: thin; scrollbar-color: #2b353e transparent;
+}
+.term-line { white-space: pre-wrap; word-break: break-word; color: #c3ced6; }
+.t-cmd { color: var(--text); font-weight: 600; }
+.t-ok { color: var(--accent); }
+.t-err { color: var(--amber); }
+.t-dim { color: var(--dim); }
+.term-blink { animation: pulse 1s ease-in-out infinite; }
+.term-form { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-top: 1px solid var(--line-soft); background: #0a0d0f; }
+.term-prompt { color: var(--accent); font-family: "IBM Plex Mono", monospace; font-size: 17px; font-weight: 700; }
+.term-form input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+  color: var(--text); font-family: "IBM Plex Mono", monospace; font-size: 14.5px;
+  caret-color: var(--accent);
+}
+.term-form input::placeholder { color: var(--dim); }
+.term-chips { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 16px; }
+.term-note { margin-top: 14px; color: var(--dim); font-size: 13.5px; }
+.term-note code { color: var(--muted); }
+
+@media (max-width: 720px) {
+  .theme-switcher { display: none; }
+  .term-body { height: 290px; padding: 16px; }
+}
+
+/* ============================================================
+   Cilalama turu — animasyon, yerleşim ve görünüm iyileştirmeleri
+   ============================================================ */
+
+
+/* Kaydırma çubuğu */
+html { scrollbar-width: thin; scrollbar-color: #2b353e var(--bg); }
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: #242e38; border-radius: 6px; border: 2px solid var(--bg); }
+::-webkit-scrollbar-thumb:hover { background: rgba(var(--accent-rgb), 0.6); }
+
+/* Klavye ile atlama bağlantısı */
+.skip-link {
+  position: fixed; top: -70px; left: 16px; z-index: 300;
+  padding: 11px 18px; border-radius: 10px; background: var(--accent); color: var(--accent-ink);
+  font-weight: 700; font-size: 14px; transition: top 0.2s;
+}
+.skip-link:focus { top: 12px; }
+
+/* Kaydırılınca belirginleşen navigasyon */
+.nav-scrolled {
+  background: rgba(7, 9, 11, 0.94);
+  border-bottom-color: var(--line);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+.site-links a { position: relative; padding-block: 5px; }
+.site-links a::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px;
+  background: var(--accent); transform: scaleX(0); transform-origin: left;
+  transition: transform 0.25s ease;
+}
+.site-links a:hover::after { transform: scaleX(1); }
+
+/* Buton parlama süpürmesi + basma hissi */
+.btn-primary, .btn-secondary { position: relative; overflow: hidden; }
+.btn-primary::after, .btn-secondary::after {
+  content: ""; position: absolute; top: 0; left: -90%; width: 45%; height: 100%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  transform: skewX(-20deg); transition: left 0.55s ease; pointer-events: none;
+}
+.btn-secondary::after { background: linear-gradient(100deg, transparent, rgba(var(--accent-rgb), 0.22), transparent); }
+.btn-primary:hover::after, .btn-secondary:hover::after { left: 135%; }
+.btn-primary:active, .btn-secondary:active, .chip:active, .play-btn:active,
+.mode-switch button:active, .os-tabs button:active { transform: scale(0.97); }
+
+/* Başlık tipografisi: gradyan vurgu + dengeli satırlar */
+.accent-line {
+  background: linear-gradient(92deg, var(--accent), var(--cyan));
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+.hero h1, .section-head h2 { text-wrap: balance; }
+.head-rule {
+  display: block; width: 76px; height: 3px; margin-top: 22px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--cyan)); transform-origin: left;
+}
+
+
+/* Demo penceresinde üst ışık çizgisi + yüzen rozetler */
+.demo-window { position: relative; }
+.demo-window::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 2;
+  background: linear-gradient(90deg, transparent, var(--accent), var(--cyan), transparent); opacity: 0.85;
+}
+
+/* Özellik ızgarasında kademeli yerleşim (yalnızca geniş ekran) */
+@media (min-width: 1081px) {
+  .features-grid > div:nth-child(3n+2) { margin-top: 26px; }
+}
+
+/* Kart hover cilaları */
+.provider-card:hover, .role-card:hover { border-color: rgba(var(--accent-rgb), 0.45); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35); }
+.role-card { transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s; }
+.role-card:hover { transform: translateY(-4px); }
+.provider-search:focus-within { border-color: rgba(var(--accent-rgb), 0.55); }
+.faq-q { transition: color 0.15s; }
+.faq-q:hover { color: var(--accent); }
+.command-block > header button.copied { color: var(--accent); }
+
+/* Tema noktalarında nabız halkası */
+.theme-dot.active { animation: dotpulse 2.2s ease-in-out infinite; }
+@keyframes dotpulse {
+  0%, 100% { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); }
+  50% { box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.18); }
+}
+
+/* Terminal yerleşimi: pencere + yan ipuçları; satır giriş animasyonu */
+.terminal-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr); gap: 22px; align-items: start; }
+.terminal-main { min-width: 0; }
+.term-side { display: grid; gap: 12px; }
+.term-tip {
+  display: flex; gap: 14px; align-items: flex-start; padding: 18px;
+  border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel);
+  transition: border-color 0.2s, transform 0.2s;
+}
+.term-tip:hover { border-color: rgba(var(--accent-rgb), 0.4); transform: translateX(4px); }
+.term-tip-icon {
+  display: grid; place-items: center; width: 38px; height: 38px; flex: none;
+  border: 1px solid #39452d; border-radius: 10px; color: var(--accent); background: rgba(var(--accent-rgb), 0.06);
+}
+.term-tip strong { display: block; margin-bottom: 4px; color: var(--accent); font-family: "IBM Plex Mono", monospace; font-size: 13.5px; font-weight: 600; }
+.term-tip p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+.term-line { animation: termin 0.28s ease-out both; }
+@keyframes termin { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.term-form { transition: background 0.2s; }
+.term-form:focus-within { background: #0c1013; }
+@media (max-width: 1080px) { .terminal-layout { grid-template-columns: 1fr; } }
+
+/* Alternatif bölümlerde hafif gradyan dokunuşu */
+.section-alt { background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.028), transparent 45%), rgba(255, 255, 255, 0.012); }
+
+@media (prefers-reduced-motion: reduce) {
+  .term-line, .theme-dot.active { animation: none !important; }
+}
+
+/* ============================================================
+   Demo görev girişi + diff onay akışı + sağlayıcı kopyalama
+   ============================================================ */
+.demo-foot { flex-direction: column; align-items: stretch; gap: 12px; }
+.demo-prompt {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 6px 6px 16px; border: 1px solid var(--line); border-radius: 12px; background: #0a0d0f;
+  transition: border-color 0.2s;
+}
+.demo-prompt:focus-within { border-color: rgba(var(--accent-rgb), 0.55); }
+.demo-prompt input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+  color: var(--text); font-size: 14.5px;
+}
+.demo-prompt input::placeholder { color: var(--dim); }
+.demo-send-btn {
+  display: grid; place-items: center; width: 38px; height: 38px; flex: none;
+  border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); cursor: pointer;
+  transition: filter 0.15s, opacity 0.15s, transform 0.15s;
+}
+.demo-send-btn:hover:not(:disabled) { filter: brightness(1.08); }
+.demo-send-btn:active:not(:disabled) { transform: scale(0.94); }
+.demo-send-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.demo-controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.demo-reset {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px;
+  border: 1px solid var(--line); border-radius: 999px; background: transparent;
+  color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.demo-reset:hover { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.5); }
+
+/* Diff onay / geri al */
+.block-diff header { flex-wrap: wrap; }
+.diff-badge {
+  margin-left: auto; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--muted);
+  font-size: 11.5px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
+}
+.diff-badge.db-approved { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.5); background: rgba(var(--accent-rgb), 0.08); }
+.diff-badge.db-rejected { color: var(--amber); border-color: rgba(251, 191, 36, 0.5); background: rgba(251, 191, 36, 0.07); }
+.diff-badge.db-rolled { color: var(--cyan); border-color: rgba(110, 231, 255, 0.45); background: rgba(110, 231, 255, 0.07); }
+.diff-actions {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 12px 14px; border-top: 1px solid var(--line-soft); background: #0a0c0e;
+}
+.diff-btn {
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+  color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: filter 0.15s, background 0.15s, border-color 0.15s, transform 0.15s;
+}
+.diff-btn:active { transform: scale(0.96); }
+.diff-approve { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.diff-approve:hover { filter: brightness(1.08); }
+.diff-reject { color: var(--amber); border-color: rgba(251, 191, 36, 0.45); }
+.diff-reject:hover { background: rgba(251, 191, 36, 0.08); }
+.diff-rollback { color: var(--cyan); border-color: rgba(110, 231, 255, 0.4); }
+.diff-rollback:hover { background: rgba(110, 231, 255, 0.08); }
+.diff-note { color: var(--muted); font-size: 13px; }
+.block-diff.is-rolled pre { opacity: 0.5; }
+.block-diff.is-rolled .diff-add { text-decoration: line-through; }
+.block-diff.is-rejected pre { opacity: 0.55; }
+
+/* Sağlayıcı alt bilgi + config kopyalama */
+.provider-foot { display: grid; gap: 12px; }
+.provider-copy {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: 100%;
+  padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; background: transparent;
+  color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s, transform 0.15s;
+}
+.provider-copy:hover { border-color: rgba(var(--accent-rgb), 0.5); color: var(--accent); }
+.provider-copy:active { transform: scale(0.97); }
+.provider-copy.copied { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.55); background: rgba(var(--accent-rgb), 0.08); }
+
+/* HANDOFF önizleme kartı (terminalin yanında) */
+.term-handoff {
+  padding: 18px; border: 1px solid rgba(var(--accent-rgb), 0.35); border-left: 3px solid var(--accent);
+  border-radius: 12px; background: rgba(var(--accent-rgb), 0.04);
+}
+.term-handoff header { display: flex; align-items: center; gap: 9px; color: var(--accent); margin-bottom: 6px; }
+.term-handoff header strong { font-family: "IBM Plex Mono", monospace; font-size: 13.5px; }
+.term-handoff header span { margin-left: auto; color: var(--dim); font-size: 12px; }
+.term-handoff p { margin: 7px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.term-handoff p span { color: var(--dim); font-weight: 600; }
+
+/* Mobil taşma korumaları */
+.term-line, .demo-block p, .fixture-rows code { overflow-wrap: anywhere; }
+.term-chips .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+@media (max-width: 720px) {
+  .fixture-rows > div { grid-template-columns: 72px 1fr; padding: 13px 14px; }
+  .demo-prompt { padding-left: 12px; }
+  .demo-controls { gap: 10px; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Görünüm güçlendirme + alt sayfalar: /download ve Docs               */
+/* ------------------------------------------------------------------ */
+
+/* Hero: daha derin çift tonlu parlama, güçlü tipografi */
+.hero { padding-top: 172px; }
+.hero-glow {
+  background:
+    radial-gradient(circle at 78% 30%, rgba(var(--accent-rgb), 0.17), transparent 46%),
+    radial-gradient(circle at 14% 82%, rgba(110, 231, 255, 0.10), transparent 44%),
+    radial-gradient(circle at 50% -12%, rgba(var(--accent-rgb), 0.09), transparent 56%);
+}
+.hero h1 { font-size: clamp(3rem, 6.2vw, 5.2rem); letter-spacing: -0.04em; }
+.hero-badge {
+  border-color: rgba(var(--accent-rgb), 0.38);
+  background: rgba(var(--accent-rgb), 0.07);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.06), 0 10px 30px -14px rgba(var(--accent-rgb), 0.45);
+}
+.hero-stats {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 70%);
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+  padding: 20px 24px 22px;
+}
+.section-head h2 { font-size: clamp(1.95rem, 3.6vw, 2.8rem); }
+
+/* Birincil buton: gradyan + tema tonlu gölge */
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 66%, var(--cyan)));
+  box-shadow: 0 10px 26px -10px rgba(var(--accent-rgb), 0.65);
+}
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 14px 34px -10px rgba(var(--accent-rgb), 0.75);
+}
+
+/* Kart etkileşimi */
+.feature-card, .role-card, .artifact-card { transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease; }
+.feature-card:hover, .role-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 22px 44px -20px rgba(var(--accent-rgb), 0.35);
+}
+
+/* Footer: gradyan üst çizgi */
+.site-footer { position: relative; }
+.site-footer::before {
+  content: ""; position: absolute; top: -1px; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(var(--accent-rgb), 0.6), rgba(110, 231, 255, 0.5), transparent);
+}
+
+/* ----- Alt sayfalar: ortak çerçeve ----- */
+.page-top {
+  position: sticky; top: 0; z-index: 40;
+  background: rgba(7, 9, 11, 0.74);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line-soft);
+}
+.page-top-inner {
+  max-width: 1240px; margin: 0 auto; padding: 14px 24px;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px 20px; flex-wrap: wrap;
+}
+.page-top-links { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.page-top-links a {
+  color: var(--muted); text-decoration: none; font-size: 14.5px;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.page-top-links a:hover { color: var(--text); }
+.page-wrap { max-width: 1080px; margin: 0 auto; padding: 58px 24px 88px; }
+.page-eyebrow {
+  font-family: "IBM Plex Mono", monospace; font-size: 12px; letter-spacing: 0.18em;
+  color: var(--accent); margin: 0 0 14px;
+}
+.page-title { font-size: clamp(2.4rem, 5vw, 4rem); line-height: 1.04; letter-spacing: -0.035em; margin: 0 0 18px; }
+.page-sub { color: var(--muted); font-size: 17px; line-height: 1.7; max-width: 660px; margin: 0 0 34px; }
+.page-h2 { font-size: 24px; letter-spacing: -0.02em; margin: 0 0 16px; }
+.page-note { color: var(--dim); font-size: 14px; line-height: 1.7; margin-top: 24px; }
+.page-note a { color: var(--accent); }
+.dl-error { color: #ff9d9d; font-size: 14px; margin: 14px 0 0; }
+
+/* ----- /download ----- */
+.dl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+.dl-steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; }
+.dl-steps span {
+  font-family: "IBM Plex Mono", monospace; font-size: 12.5px; color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px;
+}
+.dl-source { margin-bottom: 8px; }
+.dl-source .download-proof { margin-top: 20px; }
+.dl-guide { margin-top: 44px; }
+.code-row {
+  display: flex; align-items: center; gap: 12px;
+  background: #0a0e13; border: 1px solid var(--line-soft); border-radius: 10px;
+  padding: 10px 12px; margin-top: 10px;
+}
+.code-row code {
+  flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap;
+  font-family: "IBM Plex Mono", monospace; font-size: 13.5px; color: var(--text);
+}
+.code-row-label { font-family: "IBM Plex Mono", monospace; font-size: 11px; letter-spacing: 0.12em; color: var(--dim); min-width: 92px; }
+.code-copy {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 34px; height: 34px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+}
+.code-copy:hover { color: var(--text); border-color: rgba(var(--accent-rgb), 0.5); }
+
+/* ----- Docs ----- */
+.docs-hero-actions { margin-bottom: 40px; }
+.docs-layout { display: grid; grid-template-columns: 228px minmax(0, 1fr); gap: 44px; align-items: start; }
+.docs-side { position: sticky; top: 92px; display: flex; flex-direction: column; gap: 2px; }
+.docs-side a {
+  color: var(--muted); text-decoration: none; font-size: 14.5px;
+  padding: 7px 12px; border-radius: 8px;
+}
+.docs-side a:hover { color: var(--text); background: rgba(var(--accent-rgb), 0.08); }
+.docs-body { min-width: 0; }
+.docs-section { padding: 36px 0; border-top: 1px solid var(--line-soft); scroll-margin-top: 92px; }
+.docs-section:first-child { border-top: 0; padding-top: 0; }
+.docs-section h2 { font-size: 26px; letter-spacing: -0.02em; margin: 0 0 12px; }
+.docs-section p, .docs-section li { color: var(--muted); line-height: 1.75; font-size: 15.5px; }
+.docs-section ul { padding-left: 20px; margin: 10px 0; }
+.docs-section li { margin-bottom: 6px; }
+.docs-section code {
+  font-family: "IBM Plex Mono", monospace; font-size: 0.92em;
+  background: rgba(var(--accent-rgb), 0.09); padding: 1px 6px; border-radius: 6px; color: var(--text);
+}
+.docs-section a { color: var(--accent); }
+.docs-code {
+  background: #0a0e13; border: 1px solid var(--line-soft); border-radius: 12px;
+  padding: 16px 18px; overflow-x: auto; margin: 14px 0;
+  font-family: "IBM Plex Mono", monospace; font-size: 13.5px; line-height: 1.7; color: var(--text);
+}
+.docs-tablewrap { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 12px; margin: 14px 0; }
+.docs-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.docs-table th, .docs-table td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--line-soft); color: var(--muted); }
+.docs-table th { color: var(--text); font-family: "IBM Plex Mono", monospace; font-size: 12px; letter-spacing: 0.08em; }
+.docs-table tr:last-child td { border-bottom: 0; }
+.docs-table td:first-child { font-family: "IBM Plex Mono", monospace; color: var(--accent); white-space: nowrap; }
+.docs-quick { margin-top: 18px; }
+
+@media (max-width: 900px) {
+  .dl-grid { grid-template-columns: 1fr; }
+  .docs-layout { grid-template-columns: 1fr; gap: 8px; }
+  .docs-side { position: static; flex-direction: row; flex-wrap: wrap; margin-bottom: 10px; }
+  .code-row-label { min-width: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feature-card, .role-card, .artifact-card, .btn-primary { transition: none; }
+  .feature-card:hover, .role-card:hover { transform: none; }
+}
+
+========================================================================
+DOSYA: src/vite-env.d.ts
+========================================================================
+
+/// <reference types="vite/client" />
+
+========================================================================
+DOSYA: src/components/PackageModal.tsx
+========================================================================
+
+import { useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { Download, FileCode2, Search, X } from 'lucide-react';
+import { checkSourceManifest, formatBytes, packageBytes, packageFiles, sourceBytes, type PackageKind } from '../download/files';
+
+export default function PackageModal({ kind, onClose, onDownload, busy }: { kind: PackageKind | null; onClose: () => void; onDownload: (kind: PackageKind) => void; busy: boolean }) {
+  const [query, setQuery] = useState('');
+  const reduceMotion = useReducedMotion();
+  const files = useMemo(() => kind ? packageFiles(kind) : [], [kind]);
+  const filtered = files.filter((item) => item.path.toLocaleLowerCase('tr-TR').includes(query.toLocaleLowerCase('tr-TR')));
+  const missing = kind ? checkSourceManifest(kind).missing : [];
+  return <AnimatePresence>{kind && <motion.div className="package-modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <motion.section role="dialog" aria-modal="true" aria-label="Paket içeriği" className="package-modal" initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 24, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12 }}>
+      <header className="package-modal-header"><div><p className="eyebrow">GERÇEK ZIP MANİFESTİ</p><h2>{kind === 'desktop' ? 'Coderlost Desktop' : 'Coderlost CLI'}</h2><p>{files.length} kaynak dosya · {formatBytes(packageBytes(kind))} sıkıştırılmamış içerik</p></div><button type="button" className="round-icon" onClick={onClose} aria-label="Kapat"><X size={18} /></button></header>
+      <div className="package-search"><Search size={15} /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Dosya yolunda ara…" aria-label="Paket dosyalarında ara" /><span>{filtered.length}</span></div>
+      <div className="package-file-list">{filtered.map((item) => <div className="package-file" key={item.path}><FileCode2 size={14} /><code>{item.path}</code><span>{formatBytes(sourceBytes(item))}</span></div>)}</div>
+      <footer className="package-modal-footer"><p>{missing.length > 0 ? `Uyarı: ${missing.length} dosya kaynakta bulunamadı ve boş bırakıldı (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}).` : 'Secret, node_modules, .venv ve build çıktıları yok.'}</p><button type="button" className="download-button compact" disabled={busy} onClick={() => onDownload(kind)}><Download size={15} />{busy ? 'ZIP hazırlanıyor' : 'Bu paketi indir'}</button></footer>
+    </motion.section>
+  </motion.div>}</AnimatePresence>;
+}
+
+========================================================================
+DOSYA: src/components/Reveal.tsx
+========================================================================
+
+import { useEffect, useRef, useState } from 'react';
+import { motion, useInView, useReducedMotion } from 'framer-motion';
+
+/** Görünüme girince yumuşakça beliren sarmalayıcı. */
+export function Reveal({ children, delay = 0, className }: { children: React.ReactNode; delay?: number; className?: string }) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.div
+      className={className}
+      initial={reduce ? false : { opacity: 0, y: 28, filter: 'blur(6px)' }}
+      whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+      viewport={{ once: true, margin: '-60px' }}
+      transition={{ duration: 0.7, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/** Görünüme girince hedef sayıya sayan sayaç. */
+export function CountUp({ value }: { value: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const inView = useInView(ref, { once: true, margin: '-40px' });
+  const reduce = useReducedMotion();
+  const [n, setN] = useState(reduce ? value : 0);
+  useEffect(() => {
+    if (!inView || reduce) { setN(value); return; }
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - t0) / 1100);
+      setN(Math.round(value * (1 - Math.pow(1 - progress, 3))));
+      if (progress < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [inView, value, reduce]);
+  return <span ref={ref}>{n}</span>;
+}
+
+/** Bölüm başlığı: üst bilgi + başlık + animasyonlu vurgu çizgisi. */
+export function SectionHead({ eyebrow, title, sub }: { eyebrow: string; title: React.ReactNode; sub?: string }) {
+  const reduce = useReducedMotion();
+  return (
+    <Reveal className="section-head">
+      <p className="eyebrow">{eyebrow}</p>
+      <h2>{title}</h2>
+      <motion.span
+        className="head-rule"
+        initial={reduce ? false : { scaleX: 0 }}
+        whileInView={{ scaleX: 1 }}
+        viewport={{ once: true }}
+        transition={{ duration: 0.8, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
+      />
+      {sub && <p className="section-sub">{sub}</p>}
+    </Reveal>
+  );
+}
+
+========================================================================
+DOSYA: src/components/DemoWindow.tsx
+========================================================================
+
+import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import {
+  ArrowUp, Check, CheckCircle2, FileDiff, Pause, Play, RotateCcw, Terminal, X, Zap,
+} from 'lucide-react';
+
+/* ------------------------------------------------------------------ */
+/*  Demo verileri                                                      */
+/* ------------------------------------------------------------------ */
+
+type AgentId = 'coder' | 'tester' | 'debugger' | 'helper';
+type AgentState = 'active' | 'done' | 'idle';
+type DemoMode = 'single' | 'multi';
+export type DiffApproval = 'pending' | 'approved' | 'rejected';
+
+const AGENTS: { id: AgentId; name: string; file: string }[] = [
+  { id: 'coder', name: 'Coder', file: 'src/auth/token.ts' },
+  { id: 'tester', name: 'Tester', file: 'tests/auth.test.ts' },
+  { id: 'debugger', name: 'Debugger', file: 'src/auth/session.ts' },
+  { id: 'helper', name: 'Helper', file: 'docs/auth.md' },
+];
+
+type DemoBlock =
+  | { kind: 'user'; body: string }
+  | { kind: 'note'; agent: string; status: string; body: string }
+  | { kind: 'diff' }
+  | { kind: 'terminal'; command: string; result: string }
+  | { kind: 'done'; body: string };
+
+type DemoStep = { states: Record<AgentId, AgentState>; blocks: DemoBlock[] };
+
+const USER_ASK = 'auth akışındaki hatayı düzelt ve testi yeşil yap';
+
+/** NOT: `done` bloklarının metni bilinçli olarak "Hepsi bitti." ile başlar. */
+const DEMOS: Record<DemoMode, DemoStep[]> = {
+  single: [
+    {
+      states: { coder: 'active', tester: 'idle', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'working', body: 'next: src/auth/token.ts · token süresini inceliyorum' },
+      ],
+    },
+    {
+      states: { coder: 'active', tester: 'idle', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'need_tool', body: 'files: [patch] src/auth/token.ts:42-48' },
+        { kind: 'diff' },
+      ],
+    },
+    {
+      states: { coder: 'done', tester: 'idle', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'done', body: 'next: pytest tests/auth.test.ts' },
+        { kind: 'diff' },
+        { kind: 'terminal', command: 'pytest tests/auth.test.ts', result: 'exit=0 · 12 passed' },
+      ],
+    },
+    {
+      states: { coder: 'done', tester: 'done', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'done', body: 'next: pytest tests/auth.test.ts' },
+        { kind: 'diff' },
+        { kind: 'terminal', command: 'pytest tests/auth.test.ts', result: 'exit=0 · 12 passed' },
+        { kind: 'done', body: 'Hepsi bitti. Checkpoint kaydedildi · HANDOFF.md güncellendi' },
+      ],
+    },
+  ],
+  multi: [
+    {
+      states: { coder: 'active', tester: 'idle', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'working', body: 'next: src/auth/token.ts · kök nedeni buldum' },
+      ],
+    },
+    {
+      states: { coder: 'done', tester: 'active', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'done', body: 'files: [patch] src/auth/token.ts:42-48' },
+        { kind: 'diff' },
+        { kind: 'note', agent: 'Tester', status: 'testing', body: 'next: pytest tests/auth.test.ts' },
+      ],
+    },
+    {
+      states: { coder: 'done', tester: 'active', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'done', body: 'files: [patch] src/auth/token.ts:42-48' },
+        { kind: 'diff' },
+        { kind: 'note', agent: 'Tester', status: 'testing', body: 'next: pytest tests/auth.test.ts' },
+        { kind: 'terminal', command: 'pytest tests/auth.test.ts -q', result: 'exit=0 · 12 passed' },
+      ],
+    },
+    {
+      states: { coder: 'done', tester: 'done', debugger: 'idle', helper: 'idle' },
+      blocks: [
+        { kind: 'user', body: USER_ASK },
+        { kind: 'note', agent: 'Coder', status: 'done', body: 'files: [patch] src/auth/token.ts:42-48' },
+        { kind: 'diff' },
+        { kind: 'terminal', command: 'pytest tests/auth.test.ts -q', result: 'exit=0 · 12 passed' },
+        { kind: 'done', body: 'Hepsi bitti. Pipeline tamam · checkpoint + state.json atomik yazıldı' },
+      ],
+    },
+  ],
+};
+
+/** Kullanıcının görevini, seçili modun adımlarındaki kullanıcı bloğuna işler. */
+function buildSteps(mode: DemoMode, task: string): DemoStep[] {
+  return DEMOS[mode].map((step) => ({
+    states: { ...step.states },
+    blocks: step.blocks.map((block) => (block.kind === 'user' ? { ...block, body: task } : block)),
+  }));
+}
+
+/* ------------------------------------------------------------------ */
+/*  Demo penceresi                                                     */
+/* ------------------------------------------------------------------ */
+
+export default function DemoWindow() {
+  const reduceMotion = useReducedMotion();
+  const [mode, setMode] = useState<DemoMode>('multi');
+  const [customTask, setCustomTask] = useState<string | null>(null);
+  const [input, setInput] = useState('');
+  const [step, setStep] = useState(0);
+  const [playing, setPlaying] = useState(!reduceMotion);
+  const [approval, setApproval] = useState<DiffApproval>('pending');
+  const [rolledBack, setRolledBack] = useState(false);
+  const [tilt, setTilt] = useState({ x: 0, y: 0 });
+
+  const steps = useMemo(() => buildSteps(mode, customTask ?? USER_ASK), [mode, customTask]);
+  const currentIndex = Math.min(step, steps.length - 1);
+  const current = steps[currentIndex];
+  const atEnd = currentIndex >= steps.length - 1;
+  const finished = Boolean(customTask && atEnd && !playing);
+
+  useEffect(() => { setPlaying(!reduceMotion); }, [reduceMotion]);
+
+  /* Otomatik oynatma: önceden yazılmış demo döngü kurar;
+     kullanıcının kendi görevi son adımda durur ve "Hepsi bitti." kartı kalır. */
+  useEffect(() => {
+    if (!playing) return;
+    if (customTask && atEnd) { setPlaying(false); return; }
+    const timer = window.setInterval(() => {
+      setStep(currentIndex >= steps.length - 1 ? 0 : currentIndex + 1);
+    }, 2600);
+    return () => window.clearInterval(timer);
+  }, [playing, customTask, currentIndex, atEnd, steps.length]);
+
+  const resetFlow = () => { setStep(0); setApproval('pending'); setRolledBack(false); };
+
+  const selectMode = (next: DemoMode) => {
+    setMode(next);
+    resetFlow();
+  };
+
+  const submitTask = (event: React.FormEvent) => {
+    event.preventDefault();
+    const task = input.trim().replace(/\s+/g, ' ').slice(0, 120);
+    if (!task) return;
+    setCustomTask(task);
+    setInput('');
+    resetFlow();
+    setPlaying(true);
+  };
+
+  const resetDemo = () => {
+    setCustomTask(null);
+    setInput('');
+    resetFlow();
+    setPlaying(!reduceMotion);
+  };
+
+  const togglePlay = () => {
+    if (!playing && customTask && atEnd) { setStep(0); setPlaying(true); return; }
+    setPlaying((v) => !v);
+  };
+
+  const onTilt = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (reduceMotion) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const px = (event.clientX - rect.left) / rect.width - 0.5;
+    const py = (event.clientY - rect.top) / rect.height - 0.5;
+    setTilt({ x: -py * 5, y: px * 7 });
+  };
+
+  /* Onay/geri-al kararını sonraki bloklara tutarlı yansıt:
+     patch reddedildiyse test "geçti" sayılmaz, bitiş kartı da "Hepsi bitti." olmaz. */
+  const effectiveBlocks: DemoBlock[] = current.blocks.map((block) => {
+    if (approval === 'rejected' && block.kind === 'terminal') {
+      return { ...block, result: 'atlandı · patch onaylanmadı' };
+    }
+    if (approval === 'rejected' && block.kind === 'done') {
+      return { kind: 'note', agent: 'Sistem', status: 'blocked', body: 'Hepsi bitmedi: patch reddedildi, değişiklik uygulanmadı.' };
+    }
+    if (rolledBack && block.kind === 'terminal') {
+      return { ...block, result: 'exit=0 · patch sonra geri alındı' };
+    }
+    if (rolledBack && block.kind === 'done') {
+      return { ...block, body: 'Hepsi bitti. Patch geri alındı; checkpoint önceki durumunda.' };
+    }
+    return block;
+  });
+
+  return (
+    <div
+      className="demo-window" id="demo"
+      onMouseMove={onTilt}
+      onMouseLeave={() => setTilt({ x: 0, y: 0 })}
+      style={{
+        transform: `perspective(1200px) rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
+        transition: 'transform 0.18s ease-out',
+      }}
+    >
+      <div className="demo-topbar">
+        <span className="demo-brand">&gt;_ Coderlost</span>
+        <span className="demo-model"><Zap size={13} /> arena-auto</span>
+        <span className="live-dot" />
+      </div>
+
+      <div className="demo-body">
+        <aside className="demo-agents" aria-label="Ajan durumu">
+          <header>Ajanlar</header>
+          {AGENTS.map((agent) => {
+            const state = current.states[agent.id];
+            return (
+              <div className={`agent-row state-${state}`} key={agent.id}>
+                <span className="agent-state">
+                  {state === 'done' ? <Check size={12} /> : state === 'active' ? <span className="spinner" /> : <span className="idle-dot" />}
+                </span>
+                <span className="agent-meta">
+                  <strong>{agent.name}</strong>
+                  <code>{agent.file}</code>
+                </span>
+                {state === 'active' && <span className="agent-wave" aria-hidden="true"><i /><i /><i /></span>}
+              </div>
+            );
+          })}
+        </aside>
+
+        <div className="demo-main">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={`${mode}|${customTask ?? 'demo'}|${currentIndex}`}
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.3 }}
+            >
+              {effectiveBlocks.map((block, i) => (
+                <DemoBlockView
+                  key={i}
+                  block={block}
+                  approval={approval}
+                  rolledBack={rolledBack}
+                  onApprove={() => { setApproval('approved'); setRolledBack(false); }}
+                  onReject={() => { setApproval('rejected'); setRolledBack(false); }}
+                  onToggleRollback={() => setRolledBack((v) => !v)}
+                  onResetApproval={() => { setApproval('pending'); setRolledBack(false); }}
+                />
+              ))}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
+
+      <div className="demo-progress" aria-hidden="true">
+        {steps.map((_, i) => (
+          <span
+            key={i}
+            className={`seg ${i < currentIndex || (finished && i === currentIndex) ? 'done' : ''} ${i === currentIndex && !finished ? 'active' : ''}`}
+          >
+            <i style={i === currentIndex ? { animationPlayState: playing ? 'running' : 'paused' } : undefined} />
+          </span>
+        ))}
+      </div>
+
+      <div className="demo-foot">
+        <form className="demo-prompt" onSubmit={submitTask}>
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            maxLength={120}
+            placeholder="Bir görev yaz, çalıştır…"
+            aria-label="Demo görevi"
+          />
+          <button
+            type="submit"
+            className="demo-send-btn"
+            disabled={!input.trim()}
+            aria-label="Görevi çalıştır"
+          >
+            <ArrowUp size={16} />
+          </button>
+        </form>
+
+        <div className="demo-controls">
+          <div className="mode-switch" role="group" aria-label="Demo kipi">
+            <button type="button" className={mode === 'single' ? 'active' : ''} onClick={() => selectMode('single')} aria-pressed={mode === 'single'}>Single</button>
+            <button type="button" className={mode === 'multi' ? 'active' : ''} onClick={() => selectMode('multi')} aria-pressed={mode === 'multi'}>Multi</button>
+          </div>
+
+          <div className="demo-dots" role="group" aria-label="Demo adımı">
+            {steps.map((_, i) => (
+              <button
+                type="button" key={i}
+                className={`demo-dot ${i === currentIndex ? 'active' : ''}`}
+                onClick={() => setStep(i)}
+                aria-label={`${i + 1}. adım`}
+              />
+            ))}
+          </div>
+
+          <button
+            type="button" className="play-btn"
+            onClick={togglePlay}
+            aria-label={playing ? 'Demoyu duraklat' : 'Demoyu oynat'}
+          >
+            {playing ? <Pause size={14} /> : <Play size={14} />}
+          </button>
+
+          <span className="demo-foot-label">
+            {customTask ? 'Senin görevin' : mode === 'single' ? 'Coder' : 'Pipeline · 4 ajan'}
+          </span>
+
+          {customTask && (
+            <button type="button" className="demo-reset" onClick={resetDemo}>
+              <RotateCcw size={13} /> Demo senaryosu
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function DemoBlockView({
+  block, approval, rolledBack, onApprove, onReject, onToggleRollback, onResetApproval,
+}: {
+  block: DemoBlock;
+  approval: DiffApproval;
+  rolledBack: boolean;
+  onApprove: () => void;
+  onReject: () => void;
+  onToggleRollback: () => void;
+  onResetApproval: () => void;
+}) {
+  if (block.kind === 'user') {
+    return (
+      <div className="demo-block block-user">
+        <span>sen</span>
+        <p>{block.body}</p>
+      </div>
+    );
+  }
+  if (block.kind === 'note') {
+    return (
+      <div className="demo-block block-note">
+        <span>{block.agent}</span>
+        <code>status: {block.status}</code>
+        <p>{block.body}</p>
+      </div>
+    );
+  }
+  if (block.kind === 'diff') {
+    const badgeText = rolledBack ? 'geri alındı' : approval === 'approved' ? 'onaylandı · uygulandı' : approval === 'rejected' ? 'reddedildi' : 'onay bekliyor';
+    const badgeClass = rolledBack ? 'db-rolled' : `db-${approval}`;
+    return (
+      <div className={`demo-block block-diff ${approval === 'rejected' ? 'is-rejected' : ''} ${rolledBack ? 'is-rolled' : ''}`}>
+        <header>
+          <FileDiff size={13} /> src/auth/token.ts
+          <span className={`diff-badge ${badgeClass}`}>{badgeText}</span>
+        </header>
+        <pre>
+          <span className="diff-ctx">@@ -42,7 +42,7 @@</span>{'\n'}
+          <span className="diff-del">- const ttl = 60</span>{'\n'}
+          <span className="diff-add">+ const ttl = 60 * 60</span>{'\n'}
+          <span className="diff-ctx">  return sign(payload, ttl)</span>
+        </pre>
+        <div className="diff-actions">
+          {approval === 'pending' && (
+            <>
+              <button type="button" className="diff-btn diff-approve" onClick={onApprove}><Check size={13} /> Onayla</button>
+              <button type="button" className="diff-btn diff-reject" onClick={onReject}><X size={13} /> Reddet</button>
+            </>
+          )}
+          {approval === 'approved' && !rolledBack && (
+            <>
+              <span className="diff-note">Patch uygulandı.</span>
+              <button type="button" className="diff-btn diff-rollback" onClick={onToggleRollback}><RotateCcw size={13} /> Geri al</button>
+            </>
+          )}
+          {approval === 'approved' && rolledBack && (
+            <>
+              <span className="diff-note">Patch geri alındı.</span>
+              <button type="button" className="diff-btn diff-approve" onClick={onToggleRollback}><Check size={13} /> Yeniden uygula</button>
+            </>
+          )}
+          {approval === 'rejected' && (
+            <>
+              <span className="diff-note">Patch uygulanmadı.</span>
+              <button type="button" className="diff-btn diff-rollback" onClick={onResetApproval}><RotateCcw size={13} /> Kararı sıfırla</button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+  if (block.kind === 'terminal') {
+    return (
+      <div className="demo-block block-terminal">
+        <code><Terminal size={13} /> {block.command}</code>
+        <strong>{block.result}</strong>
+      </div>
+    );
+  }
+  return (
+    <div className="demo-block block-done" role="status">
+      <CheckCircle2 size={16} />
+      <p>{block.body}</p>
+    </div>
+  );
+}
+
+========================================================================
+DOSYA: src/components/SystemTabs.tsx
+========================================================================
+
+import { useState } from 'react';
+import {
+  ArrowRight, Check, CheckCircle2, GitBranch, Layers, RotateCcw, ShieldCheck, X,
+} from 'lucide-react';
+import { Reveal } from './Reveal';
+
+type SystemTabId = 'fixture' | 'approval' | 'checkpoint';
+
+const SYSTEM_TABS: { id: SystemTabId; icon: typeof Layers; title: string; heading: string; text: string }[] = [
+  {
+    id: 'fixture', icon: Layers,
+    title: 'Durum fişi', heading: 'Sohbet yok, sadece kanıt var.',
+    text: 'Her ajan çıktısı status / files / error / next alanlı kısa bir JSON fişine zorlanır. Tester, güncel exit=0 kanıtı olmadan “geçti” diyemez; Debugger kök nedeni açıklamadan yama isteyemez.',
+  },
+  {
+    id: 'approval', icon: ShieldCheck,
+    title: 'Onay kontrolü', heading: 'Komut kendi kendine koşmaz.',
+    text: 'Shell, dosya yazma ve workspace dışı okuma onay ister. Patch hedef metni tam bir kez bulmak zorundadır; belirsiz patch uygulanmaz.',
+  },
+  {
+    id: 'checkpoint', icon: GitBranch,
+    title: 'Checkpoint', heading: 'Yarıda kes, kaldığın yerden sür.',
+    text: 'HANDOFF.md ve state.json her adımda atomik güncellenir. Ctrl+C bile stopped durumunu ve son bağlamı kaydeder; resume bitenleri ve açık hataları korur.',
+  },
+];
+
+export default function SystemTabs() {
+  const [tab, setTab] = useState<SystemTabId>('fixture');
+  const [approvalState, setApprovalState] = useState<'pending' | 'approved' | 'rejected'>('pending');
+  const active = SYSTEM_TABS.find((t) => t.id === tab) ?? SYSTEM_TABS[0];
+
+  return (
+    <div className="system-layout">
+      <Reveal>
+        <div className="system-tabs" role="group" aria-label="Sistem mekanizmaları">
+          {SYSTEM_TABS.map((t) => (
+            <button
+              key={t.id} type="button" aria-pressed={tab === t.id}
+              className={`system-tab ${tab === t.id ? 'active' : ''}`}
+              onClick={() => { setTab(t.id); if (t.id === 'approval') setApprovalState('pending'); }}
+            >
+              <t.icon size={18} />
+              <span><strong>{t.title}</strong><small>{t.heading}</small></span>
+              <ArrowRight size={15} className="system-tab-arrow" />
+            </button>
+          ))}
+        </div>
+      </Reveal>
+
+      <Reveal delay={0.08}>
+        <div className="system-panel" aria-label={active.heading}>
+          <h3>{active.heading}</h3>
+          <p>{active.text}</p>
+          {tab === 'fixture' && (
+            <div className="fixture-rows">
+              <div><span>status</span><strong>working</strong></div>
+              <div><span>files</span><code>src/auth/token.ts:42-48</code></div>
+              <div><span>error</span><code>TokenExpired</code></div>
+              <div><span>next</span><code>pytest tests/auth.test.ts</code></div>
+            </div>
+          )}
+          {tab === 'approval' && (
+            <div className="approval-card">
+              <header>
+                <ShieldCheck size={17} />
+                <code>npm test</code>
+                <span className="badge">workspace içi</span>
+                <span className="badge badge-warn">komut onayı</span>
+              </header>
+              <p>Komut, test paketinizi çalıştıracak. Sonuç ve exit kodu durum fişine kanıt olarak yazılacak.</p>
+              {approvalState === 'pending' ? (
+                <div className="approval-actions">
+                  <button type="button" className="btn-primary btn-sm" onClick={() => setApprovalState('approved')}>
+                    <Check size={15} /> Onayla ve çalıştır
+                  </button>
+                  <button type="button" className="btn-secondary btn-sm" onClick={() => setApprovalState('rejected')}>
+                    <X size={15} /> Reddet
+                  </button>
+                </div>
+              ) : (
+                <div className={`approval-result ${approvalState}`}>
+                  {approvalState === 'approved'
+                    ? <><CheckCircle2 size={16} /> Onaylandı — komut koşar, sonuç fişe yazılır.</>
+                    : <><RotateCcw size={16} /> Reddedildi — hiçbir şey değişmez, ajan bilgilendirilir.</>}
+                  <button type="button" className="btn-ghost btn-sm" onClick={() => setApprovalState('pending')}>Sıfırla</button>
+                </div>
+              )}
+            </div>
+          )}
+          {tab === 'checkpoint' && (
+            <ul className="checkpoint-list">
+              <li><code>state.json</code><span>atomik durum kaydı</span></li>
+              <li><code>HANDOFF.md</code><span>hedef · bitenler · açık hatalar · sıradaki adım</span></li>
+              <li><code>git.diff</code><span>rollback öncesi doğrulanır</span></li>
+              <li><code>git-status.txt</code><span>çalışma ağacı özeti</span></li>
+            </ul>
+          )}
+        </div>
+      </Reveal>
+    </div>
+  );
+}
+
+========================================================================
+DOSYA: src/components/ProvidersExplorer.tsx
+========================================================================
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { Check, Clipboard, Cpu, KeyRound, Search } from 'lucide-react';
+import { Reveal } from './Reveal';
+import { copyText } from '../download/download';
+
+export type ProviderInfo = {
+  id: string;
+  name: string;
+  kind: 'cloud' | 'local';
+  endpoint: string;
+  exampleModel: string;
+};
+
+/** ID'ler core/config.py'daki yerleşik katalogla aynıdır. */
+export const PROVIDERS: ProviderInfo[] = [
+  { id: 'groq', name: 'Groq', kind: 'cloud', endpoint: '/openai/v1', exampleModel: 'llama-3.3-70b-versatile' },
+  { id: 'openrouter', name: 'OpenRouter', kind: 'cloud', endpoint: '/api/v1', exampleModel: 'openai/gpt-4o-mini' },
+  { id: 'gemini', name: 'Google Gemini', kind: 'cloud', endpoint: 'OpenAI uyumlu', exampleModel: 'gemini-1.5-flash' },
+  { id: 'openai', name: 'OpenAI', kind: 'cloud', endpoint: '/v1', exampleModel: 'gpt-4o-mini' },
+  { id: 'anthropic', name: 'Anthropic', kind: 'cloud', endpoint: 'Native /v1/messages', exampleModel: 'claude-sonnet-4' },
+  { id: 'deepseek', name: 'DeepSeek', kind: 'cloud', endpoint: '/v1', exampleModel: 'deepseek-chat' },
+  { id: 'mistral', name: 'Mistral', kind: 'cloud', endpoint: '/v1', exampleModel: 'mistral-large-latest' },
+  { id: 'cohere', name: 'Cohere', kind: 'cloud', endpoint: '/compatibility/v1', exampleModel: 'command-r-plus' },
+  { id: 'together', name: 'Together AI', kind: 'cloud', endpoint: '/v1', exampleModel: 'meta-llama/Llama-3.3-70B-Instruct-Turbo' },
+  { id: 'fireworks', name: 'Fireworks AI', kind: 'cloud', endpoint: '/inference/v1', exampleModel: 'accounts/fireworks/models/llama-v3p3-70b-instruct' },
+  { id: 'huggingface', name: 'Hugging Face', kind: 'cloud', endpoint: 'Router /v1', exampleModel: 'meta-llama/Llama-3.3-70B-Instruct' },
+  { id: 'nvidia', name: 'NVIDIA NIM', kind: 'cloud', endpoint: '/v1', exampleModel: 'meta/llama-3.3-70b-instruct' },
+  { id: 'ollama', name: 'Ollama', kind: 'local', endpoint: '127.0.0.1:11434/v1', exampleModel: 'llama3.1:8b' },
+  { id: 'lmstudio', name: 'LM Studio', kind: 'local', endpoint: '127.0.0.1:1234/v1', exampleModel: 'local-model' },
+];
+
+/** Tek tıkla kopyalanacak örnek CLI satırı (add-key'de --model zorunludur). */
+export function providerConfigLine(provider: ProviderInfo): string {
+  const keyArg = provider.kind === 'local' ? "''" : '-';
+  return `python3 kabuk.py providers add-key ${provider.id} ${keyArg} --model ${provider.exampleModel}`;
+}
+
+export default function ProvidersExplorer() {
+  const reduceMotion = useReducedMotion();
+  const [filter, setFilter] = useState<'all' | 'cloud' | 'local'>('all');
+  const [query, setQuery] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase('tr-TR');
+    return PROVIDERS.filter((p) => (filter === 'all' || p.kind === filter)
+      && (!q || `${p.name} ${p.endpoint} ${p.id}`.toLocaleLowerCase('tr-TR').includes(q)));
+  }, [filter, query]);
+
+  const cloudCount = PROVIDERS.filter((p) => p.kind === 'cloud').length;
+  const localCount = PROVIDERS.length - cloudCount;
+
+  const copyConfig = async (provider: ProviderInfo) => {
+    try {
+      await copyText(providerConfigLine(provider));
+      setCopiedId(provider.id);
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopiedId(null), 1800);
+    } catch {
+      setCopiedId(null);
+    }
+  };
+
+  return (
+    <Reveal>
+      <div className="pool-bar">
+        <div className="pool-track">
+          <motion.div
+            className="pool-seg pool-cloud"
+            initial={reduceMotion ? false : { width: 0 }}
+            whileInView={{ width: `${(cloudCount / PROVIDERS.length) * 100}%` }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+          />
+          <motion.div
+            className="pool-seg pool-local"
+            initial={reduceMotion ? false : { width: 0 }}
+            whileInView={{ width: `${(localCount / PROVIDERS.length) * 100}%` }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.9, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
+          />
+        </div>
+        <div className="pool-labels">
+          <span>{cloudCount} bulut — rotasyon + cooldown</span>
+          <span>{localCount} yerel — offline yedek</span>
+        </div>
+      </div>
+
+      <div className="providers-tools">
+        <div className="filter-row" role="group" aria-label="Sağlayıcı filtresi">
+          {([
+            { id: 'all', label: 'Tümü' },
+            { id: 'cloud', label: 'Bulut' },
+            { id: 'local', label: 'Yerel / offline' },
+          ] as const).map((f) => (
+            <button
+              key={f.id} type="button"
+              className={`chip ${filter === f.id ? 'active' : ''}`}
+              onClick={() => setFilter(f.id)} aria-pressed={filter === f.id}
+            >{f.label}</button>
+          ))}
+        </div>
+        <label className="provider-search">
+          <Search size={16} />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Sağlayıcı veya uç nokta ara…"
+            aria-label="Sağlayıcı ara"
+          />
+          <span>{visible.length}</span>
+        </label>
+      </div>
+
+      <div className="providers-grid">
+        <AnimatePresence mode="popLayout">
+          {visible.map((p) => {
+            const copied = copiedId === p.id;
+            return (
+              <motion.article
+                layout
+                key={p.name}
+                className="provider-card"
+                initial={reduceMotion ? false : { opacity: 0, scale: 0.94 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={reduceMotion ? undefined : { opacity: 0, scale: 0.94 }}
+                transition={{ duration: 0.25, ease: 'easeOut' }}
+              >
+                <header>
+                  <span className="provider-icon">{p.kind === 'local' ? <Cpu size={17} /> : <KeyRound size={17} />}</span>
+                  <strong>{p.name}</strong>
+                  <span className={`provider-kind ${p.kind === 'local' ? 'kind-local' : ''}`}>
+                    {p.kind === 'local' ? 'yerel' : 'bulut'}
+                  </span>
+                </header>
+                <div className="provider-foot">
+                  <code>{p.endpoint}</code>
+                  <button
+                    type="button"
+                    className={`provider-copy ${copied ? 'copied' : ''}`}
+                    onClick={() => void copyConfig(p)}
+                    aria-label={`${p.name} için örnek config satırını kopyala`}
+                  >
+                    {copied ? <><Check size={13} /> Kopyalandı</> : <><Clipboard size={13} /> Config kopyala</>}
+                  </button>
+                </div>
+              </motion.article>
+            );
+          })}
+        </AnimatePresence>
+        {visible.length === 0 && <p className="providers-empty">Sonuç yok — filtreyi temizleyip tekrar dene.</p>}
+      </div>
+    </Reveal>
+  );
+}
+
+========================================================================
+DOSYA: src/components/TerminalSim.tsx
+========================================================================
+
+import { useEffect, useRef, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
+import { Bot, FileText, GitBranch, KeyRound, Play } from 'lucide-react';
+import { Reveal } from './Reveal';
+
+type TermLine = { id: number; text: string; kind: 'cmd' | 'out' | 'ok' | 'err' | 'dim' };
+
+const TERM_EXAMPLES = [
+  'help',
+  'run "auth hatasını düzelt" --mode pipeline',
+  'run "yavaş sayfayı hızlandır" --mode fast',
+  'agents list',
+  'pool list',
+  'handoff',
+  'checkpoint list',
+];
+
+const DEFAULT_TASK = 'auth hatasını düzelt';
+
+/** `run` komutundan görev metnini (--mode bayrağı hariç) çıkarır. */
+function parseRunTask(command: string): string {
+  const withoutMode = command.replace(/^\s*run(?:\s+|$)/i, '').replace(/(?:^|\s+)--mode\s+\S+/i, ' ').trim();
+  const unquoted = withoutMode.replace(/^["']/, '').replace(/["']$/, '').trim().replace(/\s+/g, ' ');
+  return unquoted || DEFAULT_TASK;
+}
+
+function shortTask(task: string): string {
+  return task.length > 64 ? `${task.slice(0, 64)}…` : task;
+}
+
+export default function TerminalSim() {
+  const reduceMotion = useReducedMotion();
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const timers = useRef<number[]>([]);
+  const idRef = useRef(2);
+  const [busy, setBusy] = useState(false);
+  const [input, setInput] = useState('');
+  const [lastTask, setLastTask] = useState(DEFAULT_TASK);
+  const [lines, setLines] = useState<TermLine[]>([
+    { id: 0, text: 'Coderlost terminali — tarayıcı simülasyonu (gerçek core bilgisayarında çalışır).', kind: 'dim' },
+    { id: 1, text: "Başlamak için 'help' yaz ya da aşağıdaki örneklerden birine tıkla.", kind: 'dim' },
+  ]);
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach((t) => window.clearTimeout(t));
+  }, []);
+
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lines]);
+
+  const push = (items: { text: string; kind: TermLine['kind'] }[]) => {
+    setLines((prev) => [...prev.slice(-220), ...items.map((it) => ({ ...it, id: idRef.current++ }))]);
+  };
+
+  const schedule = (steps: { delay: number; text: string; kind: TermLine['kind'] }[]) => {
+    setBusy(true);
+    steps.forEach((s, i) => {
+      const timer = window.setTimeout(() => {
+        push([{ text: s.text, kind: s.kind }]);
+        if (i === steps.length - 1) setBusy(false);
+      }, reduceMotion ? 70 * (i + 1) : s.delay);
+      timers.current.push(timer);
+    });
+  };
+
+  const execute = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const lower = trimmed.toLowerCase();
+    if (lower === 'clear') {
+      timers.current.forEach((t) => window.clearTimeout(t));
+      timers.current = [];
+      setLines([]);
+      setBusy(false);
+      return;
+    }
+    if (busy) return;
+    push([{ text: `› ${trimmed}`, kind: 'cmd' }]);
+
+    if (lower === 'help' || lower === '--help' || lower === '-h') {
+      push([
+        { text: 'Komutlar:', kind: 'dim' },
+        { text: '  run "<görev>" [--mode fast|pipeline|handoff]   Görevi ajanlarla çalıştır', kind: 'out' },
+        { text: '  agents list                                  Roller ve yetkiler', kind: 'out' },
+        { text: '  providers list                               Sağlayıcı kataloğu (14)', kind: 'out' },
+        { text: '  pool list | pool reset                       Havuz durumu / cooldown sıfırla', kind: 'out' },
+        { text: '  handoff                                      HANDOFF.md özeti (son görev)', kind: 'out' },
+        { text: '  checkpoint list | checkpoint create          Checkpoint işlemleri', kind: 'out' },
+        { text: '  clear                                        Ekranı temizle', kind: 'out' },
+      ]);
+    } else if (/^run(\s|$)/.test(lower)) {
+      const mode = /--mode\s+(\w+)/.exec(lower)?.[1] ?? 'pipeline';
+      const task = parseRunTask(trimmed);
+      const shown = shortTask(task);
+      setLastTask(task);
+      schedule([
+        { delay: 350, text: `[runner] mode=${mode} · görev: "${shown}"`, kind: 'dim' },
+        { delay: 1000, text: `Coder   status: working → "${shown}" · files: [patch] src/auth/token.ts:42-48`, kind: 'out' },
+        { delay: 1700, text: 'Onay    npm test çalıştırılsın mı? → onaylandı (workspace içi)', kind: 'out' },
+        { delay: 2350, text: 'Tester  status: done · exit=0 · 12 passed', kind: 'ok' },
+        { delay: 2850, text: `✓ Hepsi bitti. checkpoint kaydedildi · HANDOFF güncellendi ("${shown}")`, kind: 'ok' },
+      ]);
+    } else if (lower.startsWith('agents')) {
+      push([
+        { text: '4 rol kayıtlı — sınırsız ajan eklenebilir (agents add):', kind: 'dim' },
+        { text: '● Coder     file · terminal · search          her zaman', kind: 'out' },
+        { text: '● Tester    terminal · test · search         her zaman', kind: 'out' },
+        { text: '● Debugger  file · terminal · test · search  hata olunca', kind: 'out' },
+        { text: '● Helper    search                           hata olunca', kind: 'out' },
+      ]);
+    } else if (lower.startsWith('providers')) {
+      push([
+        { text: 'Katalog: 12 bulut + 2 yerel (toplam 14)', kind: 'dim' },
+        { text: 'Bulut: Groq · OpenRouter · Gemini · OpenAI · Anthropic · DeepSeek · Mistral · Cohere · Together · Fireworks · Hugging Face · NVIDIA NIM', kind: 'out' },
+        { text: 'Yerel: Ollama (127.0.0.1:11434) · LM Studio (127.0.0.1:1234)', kind: 'out' },
+        { text: 'Özel OpenAI-uyumlu uç nokta: providers add-custom', kind: 'dim' },
+      ]);
+    } else if (lower.startsWith('pool reset')) {
+      push([{ text: 'Tüm cooldown’lar sıfırlandı. Havuz taze anahtarlarla devam ediyor.', kind: 'ok' }]);
+    } else if (lower.startsWith('pool')) {
+      push([
+        { text: 'groq        anahtar #1 hazır · #2 cooldown (Retry-After 42s)', kind: 'out' },
+        { text: 'openrouter  anahtar #1 hazır', kind: 'out' },
+        { text: 'ollama      yerel · yedek hazır (llama3.1:8b)', kind: 'ok' },
+      ]);
+    } else if (lower.startsWith('handoff')) {
+      push([
+        { text: '## HANDOFF', kind: 'dim' },
+        { text: `Hedef: ${shortTask(lastTask)}`, kind: 'out' },
+        { text: 'Bitenler: son çalıştırılan görev işlendi', kind: 'out' },
+        { text: 'Açık Hatalar: —', kind: 'out' },
+        { text: 'Sıradaki Adım: yeni görev için run yaz', kind: 'out' },
+      ]);
+    } else if (lower.startsWith('checkpoint create')) {
+      schedule([
+        { delay: 350, text: '[handoff] state.json + HANDOFF.md yazılıyor…', kind: 'dim' },
+        { delay: 950, text: '✓ git.diff ve git-status.txt snapshot’a eklendi', kind: 'out' },
+        { delay: 1400, text: `✓ checkpoint oluşturuldu: .kabuk/checkpoints/cp-sim/ · görev: "${shortTask(lastTask)}"`, kind: 'ok' },
+      ]);
+    } else if (lower.startsWith('checkpoint')) {
+      push([
+        { text: 'cp-sim/   az önce · simülasyon kaydı', kind: 'out' },
+        { text: 'cp-auth/  2 saat önce · token düzeltmesi sonrası', kind: 'out' },
+        { text: 'Rollback: checkpoint rollback <id> (önce ters yama denetlenir)', kind: 'dim' },
+      ]);
+    } else if (lower === 'version' || lower === '--version') {
+      push([{ text: 'Coderlost core v2 · kabuk.py (simülasyon)', kind: 'out' }]);
+    } else {
+      push([{ text: `Bilinmeyen komut: ${trimmed.split(' ')[0]} — denemek için 'help' yaz.`, kind: 'err' }]);
+    }
+  };
+
+  return (
+    <Reveal>
+      <div className="terminal-layout">
+        <div className="terminal-main">
+          <div className="terminal-window">
+            <div className="term-head">
+              <span className="term-dots" aria-hidden="true"><i /><i /><i /></span>
+              <span className="term-title">coderlost — kabuk.py (simülasyon)</span>
+              <span className="term-badge">tarayıcıda çalışır</span>
+            </div>
+            <div className="term-body" ref={bodyRef} aria-live="polite">
+              {lines.map((line) => (
+                <div key={line.id} className={`term-line t-${line.kind}`}>{line.text}</div>
+              ))}
+              {busy && <div className="term-line t-dim">çalışıyor<span className="term-blink">…</span></div>}
+            </div>
+            <form
+              className="term-form"
+              onSubmit={(e) => { e.preventDefault(); execute(input); setInput(''); }}
+            >
+              <span className="term-prompt" aria-hidden="true">›</span>
+              <input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={busy ? 'Çalışıyor…' : 'help yazmayı dene'}
+                aria-label="Terminal komutu"
+                disabled={busy}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <button type="submit" className="btn-primary btn-sm" disabled={busy || !input.trim()}>Çalıştır</button>
+            </form>
+          </div>
+
+          <div className="term-chips">
+            {TERM_EXAMPLES.map((example) => (
+              <button key={example} type="button" className="chip" disabled={busy} onClick={() => execute(example)}>
+                {example}
+              </button>
+            ))}
+          </div>
+
+          <p className="term-note">
+            Bu yalnızca bir simülasyon; gerçek anahtarlar, dosya değişiklikleri ve checkpoint’ler
+            bilgisayarındaki <code>kabuk.py</code> ile olur.
+          </p>
+        </div>
+
+        <aside className="term-side" aria-label="Komut ipuçları ve HANDOFF önizlemesi">
+          <div className="term-handoff">
+            <header>
+              <FileText size={15} />
+              <strong>HANDOFF.md</strong>
+              <span>canlı önizleme</span>
+            </header>
+            <p><span>Hedef:</span> {shortTask(lastTask)}</p>
+            <p><span>Bitenler:</span> {busy ? 'görev sürüyor…' : 'son görev işlendi'}</p>
+            <p><span>Açık Hatalar:</span> —</p>
+            <p><span>Sıradaki Adım:</span> {busy ? 'çıktıyı bekle' : 'yeni görev için run yaz'}</p>
+          </div>
+
+          <div className="term-tip">
+            <span className="term-tip-icon"><Play size={16} /></span>
+            <div>
+              <strong>run "görev" --mode pipeline</strong>
+              <p>Ajanları sırayla çalıştırır: Coder yamayı yazar, Tester kanıtı koşar.</p>
+            </div>
+          </div>
+          <div className="term-tip">
+            <span className="term-tip-icon"><Bot size={16} /></span>
+            <div>
+              <strong>agents list</strong>
+              <p>Rolleri, yetkilerini ve hangi koşulda devreye gireceklerini gösterir.</p>
+            </div>
+          </div>
+          <div className="term-tip">
+            <span className="term-tip-icon"><KeyRound size={16} /></span>
+            <div>
+              <strong>pool list</strong>
+              <p>Anahtar rotasyonunu ve cooldown durumunu raporlar.</p>
+            </div>
+          </div>
+          <div className="term-tip">
+            <span className="term-tip-icon"><GitBranch size={16} /></span>
+            <div>
+              <strong>checkpoint create</strong>
+              <p>HANDOFF.md + git diff snapshot’ını kaydeder; rollback önce ters yamayı denetler.</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </Reveal>
+  );
+}
+
+========================================================================
+DOSYA: src/components/FaqList.tsx
+========================================================================
+
+import { useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { ChevronDown } from 'lucide-react';
+import { Reveal } from './Reveal';
+
+const FAQS = [
+  {
+    q: '“Sınırsız” gerçekten sınırsız kullanım mı sağlıyor?',
+    a: 'Hayır ve bunu saklamıyoruz. Sınırsız olan şey senin ekleyebileceğin ajan ve anahtar sayısı. Rotasyon ve cooldown, kota dolması ya da ağ kesintisinin etkisini azaltır; sağlayıcı kotasını büyütmez.',
+  },
+  {
+    q: 'API anahtarım nereye yazılıyor?',
+    a: 'config.json yalnızca kimlik, model ve enabled bilgisi tutar. Gerçek secret’lar keys.json’a yazılır; bu dosya .gitignore ile repo dışında kalır ve loglara basılmaz.',
+  },
+  {
+    q: 'İnternet kesilirse tamamen mi durur?',
+    a: 'Hayır. Bulut anahtarlarının hepsi beklemedeyse (cooldown) runner, max_wait kadar bekleyip yapılandırdıysan kendi model adıyla Ollama veya LM Studio’ya düşer. Bağlantı dönünce bulut yeniden öncelikli olur.',
+  },
+  {
+    q: 'Bir şey ters giderse yapılan değişiklikler geri alınabilir mi?',
+    a: 'Evet. Checkpoint; state.json, HANDOFF.md ve git diff’i saklar. Rollback önce ters yamayı denetler (git apply --reverse --check); temiz uygulanmazsa dosyalar yerinde kalır.',
+  },
+  {
+    q: 'Ajan kendi kendine komut çalıştırabilir mi?',
+    a: 'Varsayılan olarak hayır. Shell ve dosya işlemleri onay kuyruğuna girer; tehlikeli ve workspace dışı işlemler ayrıca işaretlenir. --yes bile bu iki kategoriyi atlamaz.',
+  },
+];
+
+export default function FaqList() {
+  const reduceMotion = useReducedMotion();
+  const [open, setOpen] = useState(0);
+  return (
+    <Reveal>
+      <div className="faq-list">
+        {FAQS.map((item, i) => {
+          const isOpen = open === i;
+          return (
+            <div className={`faq-item ${isOpen ? 'open' : ''}`} key={item.q}>
+              <button
+                type="button" className="faq-q"
+                onClick={() => setOpen(isOpen ? -1 : i)}
+                aria-expanded={isOpen}
+              >
+                <span>{item.q}</span>
+                <ChevronDown size={18} className="faq-chevron" />
+              </button>
+              <AnimatePresence initial={false}>
+                {isOpen && (
+                  <motion.div
+                    className="faq-a"
+                    initial={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                    transition={{ duration: 0.28, ease: 'easeOut' }}
+                  >
+                    <p>{item.a}</p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          );
+        })}
+      </div>
+    </Reveal>
+  );
+}
+
+========================================================================
+DOSYA: src/components/DownloadPage.tsx
+========================================================================
+
+import { useState } from 'react';
+import { MotionConfig } from 'framer-motion';
+import {
+  ArrowLeft, Check, CheckCircle2, Clipboard, Download,
+  ExternalLink, Monitor, Package, Terminal,
+} from 'lucide-react';
+import {
+  APPIMAGE_URL, DOCS_URL, REPO_URL, RELEASE_PAGE_URL, SETUP_EXE_URL, storedAccent,
+} from '../links';
+import { copyText, createSourcePackage, saveBlob, sha256 } from '../download/download';
+import {
+  INSTALL_GUIDES, formatBytes, packageBytes, packageFiles,
+  type OSKey, type PackageKind,
+} from '../download/files';
+
+function CodeRow({
+  label, command, copied, onCopy,
+}: {
+  label: string;
+  command: string;
+  copied: boolean;
+  onCopy: (label: string, command: string) => void;
+}) {
+  return (
+    <div className="code-row">
+      <span className="code-row-label">{label}</span>
+      <code>{command}</code>
+      <button
+        type="button"
+        className="code-copy"
+        onClick={() => onCopy(label, command)}
+        aria-label={`${label} komutunu kopyala`}
+      >
+        {copied ? <Check size={15} /> : <Clipboard size={15} />}
+      </button>
+    </div>
+  );
+}
+
+export default function DownloadPage() {
+  const [accent] = useState(storedAccent);
+  const [os, setOs] = useState<OSKey>('linux');
+  const [busy, setBusy] = useState<PackageKind | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [done, setDone] = useState<{ filename: string; hash: string } | null>(null);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const guide = INSTALL_GUIDES[os];
+  const buildCommand = os === 'linux' ? 'bash build.sh' : 'powershell -ExecutionPolicy Bypass -File .\\build.ps1';
+
+  const copy = (label: string, command: string) => {
+    void copyText(command)
+      .then(() => {
+        setCopied(label);
+        window.setTimeout(() => setCopied((c) => (c === label ? null : c)), 1800);
+      })
+      .catch(() => undefined);
+  };
+
+  const runDownload = async (kind: PackageKind) => {
+    if (busy) return;
+    setBusy(kind);
+    setProgress(0);
+    setDone(null);
+    setError('');
+    try {
+      const blob = await createSourcePackage(kind, setProgress);
+      const filename = kind === 'desktop' ? 'Coderlost-Desktop-v1.0.0.zip' : 'Coderlost-CLI-v2.0.0.zip';
+      saveBlob(blob, filename);
+      let hash = '';
+      try { hash = await sha256(blob); } catch { hash = ''; }
+      setDone({ filename, hash });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ZIP hazırlanırken hata oluştu.');
+    } finally {
+      setBusy(null);
+      setProgress(100);
+    }
+  };
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="site-shell page-shell" data-accent={accent}>
+        <header className="page-top">
+          <div className="page-top-inner">
+            <a className="site-brand" href="/" aria-label="Coderlost ana sayfa">
+              <span className="brand-mark">&gt;_</span>
+              <span>Coderlost</span>
+            </a>
+            <nav className="page-top-links" aria-label="Sayfa bağlantıları">
+              <a href="/"><ArrowLeft size={15} /> Ana sayfa</a>
+              <a href={DOCS_URL}>Docs</a>
+              <a href={REPO_URL} target="_blank" rel="noreferrer"><ExternalLink size={15} /> GitHub</a>
+            </nav>
+          </div>
+        </header>
+
+        <main className="page-wrap">
+          <p className="page-eyebrow">İNDİR</p>
+          <h1 className="page-title">
+            Coderlost'u indir,<br />
+            <span className="accent-line">hemen çalıştır.</span>
+          </h1>
+          <p className="page-sub">
+            Hazır paketler Python/FastAPI backend'iyle birlikte gelir — kurulumla uğraşmadan
+            doğrudan kullan. Kaynaktan derlemek istersen kaynak ZIP'leri de aşağıda.
+          </p>
+
+          <div className="dl-grid">
+            <article className="artifact-card dl-card">
+              <header className="artifact-head">
+                <span className="artifact-icon"><Terminal size={22} /></span>
+                <div>
+                  <strong>Coderlost Desktop — Linux</strong>
+                  <code>AppImage · x86_64</code>
+                </div>
+              </header>
+              <p className="artifact-text">
+                Tek dosya, kurulum yok. İndirin, çalıştırılabilir yapın ve başlatın;
+                Electron arayüzü ile Python köprüsü paketle birlikte gelir.
+              </p>
+              <div className="dl-steps" aria-label="Çalıştırma adımları">
+                <span>1 · İndir</span>
+                <span>2 · chmod +x</span>
+                <span>3 · Çalıştır</span>
+              </div>
+              <div className="artifact-actions">
+                <a className="btn-primary" href={APPIMAGE_URL} download>
+                  <Download size={16} /> AppImage indir · 146 MB
+                </a>
+              </div>
+              <div className="artifact-meta">
+                <span>tek dosya paket</span>
+                <span>Python gerekmez</span>
+                <span>x86_64</span>
+              </div>
+            </article>
+
+            <article className="artifact-card dl-card">
+              <header className="artifact-head">
+                <span className="artifact-icon"><Monitor size={22} /></span>
+                <div>
+                  <strong>Coderlost Desktop — Windows</strong>
+                  <code>Setup .exe · NSIS · x86_64</code>
+                </div>
+              </header>
+              <p className="artifact-text">
+                Kullanıcı bazlı kurulum (yönetici gerekmez), masaüstü ve Başlat menüsü
+                kısayollarıyla gelir. Kurulum dizini değiştirilebilir.
+              </p>
+              <div className="dl-steps" aria-label="Kurulum adımları">
+                <span>1 · İndir</span>
+                <span>2 · Kur</span>
+                <span>3 · Başlat</span>
+              </div>
+              <div className="artifact-actions">
+                <a className="btn-primary" href={SETUP_EXE_URL} download>
+                  <Download size={16} /> Windows .exe indir · 104 MB
+                </a>
+              </div>
+              <div className="artifact-meta">
+                <span>NSIS kurulumu</span>
+                <span>Python gerekmez</span>
+                <span>x86_64</span>
+              </div>
+            </article>
+          </div>
+
+          <section className="artifact-card dl-source" aria-labelledby="kaynak-baslik">
+            <header className="artifact-head">
+              <span className="artifact-icon"><Package size={22} /></span>
+              <div>
+                <strong id="kaynak-baslik">Kaynak paketleri (ZIP)</strong>
+                <code>tarayıcıda anlık üretilir · secret içermez</code>
+              </div>
+            </header>
+            <p className="artifact-text">
+              Kaynaktan derlemek veya sadece CLI ile çalışmak isteyenler için.
+              Masaüstü paketi <code>core/</code> motorunu, FastAPI köprüsünü, Electron
+              arayüzünü ve işletim sistemine özel başlatıcıları içerir.
+            </p>
+            <div className="artifact-actions">
+              <button type="button" className="btn-primary" disabled={Boolean(busy)} onClick={() => void runDownload('desktop')}>
+                <Download size={16} /> {busy === 'desktop' ? `ZIP hazırlanıyor %${progress}` : `Desktop kaynak ZIP · ${formatBytes(packageBytes('desktop'))}`}
+              </button>
+              <button type="button" className="btn-secondary" disabled={Boolean(busy)} onClick={() => void runDownload('cli')}>
+                <Terminal size={16} /> {busy === 'cli' ? `ZIP hazırlanıyor %${progress}` : `CLI ZIP · ${formatBytes(packageBytes('cli'))}`}
+              </button>
+            </div>
+            <div className="artifact-meta">
+              <span>{packageFiles('desktop').length} dosya</span>
+              <span>keys.json dâhil değil</span>
+              <span>secret içermez</span>
+            </div>
+            {done && (
+              <div className="download-proof" role="status">
+                <CheckCircle2 size={18} />
+                <div>
+                  <strong>{done.filename}</strong>
+                  <code>{done.hash ? `SHA-256 ${done.hash}` : 'SHA-256 bu tarayıcıda hesaplanamadı'}</code>
+                </div>
+              </div>
+            )}
+            {error && <p className="dl-error" role="alert">{error}</p>}
+          </section>
+
+          <section className="dl-guide" aria-labelledby="guide-baslik">
+            <h2 id="guide-baslik" className="page-h2">Kaynaktan çalıştırma</h2>
+            <div className="os-tabs" role="group" aria-label="İşletim sistemi seçimi">
+              {(Object.keys(INSTALL_GUIDES) as OSKey[]).map((key) => (
+                <button type="button" key={key} className={os === key ? 'active' : ''} onClick={() => setOs(key)} aria-pressed={os === key}>
+                  {key === 'linux' ? <Terminal size={15} /> : <Monitor size={15} />}
+                  {INSTALL_GUIDES[key].short}
+                </button>
+              ))}
+            </div>
+            <p className="page-note">{guide.requirement}</p>
+            <ol className="step-list">
+              {guide.steps.map((step, i) => (
+                <li key={step}><span>{i + 1}</span><p>{step}</p></li>
+              ))}
+            </ol>
+            <CodeRow label="BAŞLAT" command={guide.command} copied={copied === 'BAŞLAT'} onCopy={copy} />
+            <CodeRow label="CLI KURULUM" command={guide.cliCommand} copied={copied === 'CLI KURULUM'} onCopy={copy} />
+            <CodeRow label="MASAÜSTÜ BUILD" command={buildCommand} copied={copied === 'MASAÜSTÜ BUILD'} onCopy={copy} />
+          </section>
+
+          <p className="page-note">
+            Hazır paketler GitHub Release'ten dağıtılır: <a href={RELEASE_PAGE_URL} target="_blank" rel="noreferrer">release sayfası</a>.
+            Ayrıntılı kurulum, CLI ve mimari belgeleri: <a href={DOCS_URL}>docscoderlost.vercel.app</a>.
+          </p>
+        </main>
+
+        <footer className="site-footer">
+          <div className="footer-brand">
+            <a className="site-brand" href="/"><span className="brand-mark">&gt;_</span><span>Coderlost</span></a>
+            <p>Dinamik çoklu ajan · API havuzu · checkpoint</p>
+          </div>
+          <nav className="footer-links" aria-label="Alt bilgi">
+            <a href="/">Ana sayfa</a>
+            <a href={DOCS_URL}>Docs</a>
+            <a href={RELEASE_PAGE_URL} target="_blank" rel="noreferrer">Release</a>
+            <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
+          </nav>
+        </footer>
+
+        {busy && (
+          <div className="build-progress" role="status" aria-label={`ZIP hazırlanıyor, yüzde ${progress}`}>
+            <div style={{ width: `${progress}%` }} />
+            <span>ZIP paketleniyor</span><span>%{progress}</span>
+          </div>
+        )}
+      </div>
+    </MotionConfig>
+  );
+}
+
+========================================================================
+DOSYA: src/components/DocsPage.tsx
+========================================================================
+
+import { useState } from 'react';
+import { MotionConfig } from 'framer-motion';
+import { ArrowRight, Download, ExternalLink, Monitor, Terminal } from 'lucide-react';
+import { APPIMAGE_URL, DOCS_URL, REPO_URL, SETUP_EXE_URL, storedAccent } from '../links';
+import { PROVIDERS, providerConfigLine } from './ProvidersExplorer';
+
+const SIDE_LINKS: Array<[string, string]> = [
+  ['#baslangic', 'Hızlı başlangıç'],
+  ['#cli', 'CLI'],
+  ['#yapilandirma', 'Yapılandırma'],
+  ['#saglayicilar', 'Sağlayıcılar ve havuz'],
+  ['#mimari', 'Mimari'],
+  ['#desktop-build', 'Masaüstü build'],
+  ['#guvenlik', 'Güvenlik sınırları'],
+  ['#sorun-giderme', 'Sorun giderme'],
+];
+
+const CLI_COMMANDS: Array<[string, string]> = [
+  ['init', 'config.json, keys.json ve .gitignore oluştur'],
+  ['run', 'Görevi çalıştır'],
+  ['handoff', 'Canlı HANDOFF.md içeriğini göster'],
+  ['diff', 'Git diff özetini göster'],
+  ['agents', 'Dinamik ajanları yönet'],
+  ['providers', 'Sağlayıcı ve sınırsız anahtar havuzunu yönet'],
+  ['pool', 'Cooldown tablosu ve model testi'],
+  ['checkpoint', 'Checkpoint oluştur / yükle / geri al'],
+  ['desktop', 'Masaüstü arayüzünü aç'],
+];
+
+export default function DocsPage() {
+  const [accent] = useState(storedAccent);
+  const addKeyExamples = PROVIDERS.slice(0, 2).map((p) => providerConfigLine(p)).join('\n');
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="site-shell page-shell" data-accent={accent}>
+        <header className="page-top">
+          <div className="page-top-inner">
+            <a className="site-brand" href="/" aria-label="Coderlost ana sayfa">
+              <span className="brand-mark">&gt;_</span>
+              <span>Coderlost Docs</span>
+            </a>
+            <nav className="page-top-links" aria-label="Sayfa bağlantıları">
+              <a href="/">Ana sayfa</a>
+              <a href="/download">İndir</a>
+              <a href={REPO_URL} target="_blank" rel="noreferrer"><ExternalLink size={15} /> GitHub</a>
+            </nav>
+          </div>
+        </header>
+
+        <main className="page-wrap">
+          <p className="page-eyebrow">DOKÜMANTASYON</p>
+          <h1 className="page-title">
+            Coderlost Docs
+          </h1>
+          <p className="page-sub">
+            Kurulumdan CLI'a, yapılandırmadan mimariye: Coderlost'u kendi makinenizde
+            çalıştırmanız için gereken her şey tek sayfada.
+          </p>
+          <div className="artifact-actions docs-hero-actions">
+            <a className="btn-primary" href="/download"><Download size={16} /> İndirme sayfası</a>
+            <a className="btn-secondary" href={REPO_URL} target="_blank" rel="noreferrer"><ExternalLink size={16} /> GitHub deposu</a>
+          </div>
+
+          <div className="docs-layout">
+            <aside className="docs-side" aria-label="Bölümler">
+              {SIDE_LINKS.map(([href, label]) => (
+                <a key={href} href={href}>{label}</a>
+              ))}
+            </aside>
+
+            <div className="docs-body">
+              <section className="docs-section" id="baslangic">
+                <h2>Hızlı başlangıç</h2>
+                <p>Üç yol var; üçü de aynı motoru çalıştırır. Hazır paketler Python kurulumu gerektirmez:</p>
+                <div className="dl-grid docs-quick">
+                  <article className="artifact-card dl-card">
+                    <header className="artifact-head">
+                      <span className="artifact-icon"><Terminal size={22} /></span>
+                      <div><strong>Linux — AppImage</strong><code>tek dosya</code></div>
+                    </header>
+                    <p className="artifact-text">İndirin, <code>chmod +x</code> yapın ve çalıştırın.</p>
+                    <div className="artifact-actions">
+                      <a className="btn-primary btn-sm" href={APPIMAGE_URL} download><Download size={15} /> AppImage indir</a>
+                    </div>
+                  </article>
+                  <article className="artifact-card dl-card">
+                    <header className="artifact-head">
+                      <span className="artifact-icon"><Monitor size={22} /></span>
+                      <div><strong>Windows — Setup .exe</strong><code>NSIS kurulumu</code></div>
+                    </header>
+                    <p className="artifact-text">Kullanıcı bazlı kurulum; yönetici yetkisi gerekmez.</p>
+                    <div className="artifact-actions">
+                      <a className="btn-primary btn-sm" href={SETUP_EXE_URL} download><Download size={15} /> .exe indir</a>
+                    </div>
+                  </article>
+                </div>
+                <p>
+                  Yalnızca CLI isterseniz Python 3.10+ yeterli:{' '}
+                  <code>python3 kabuk.py init</code> ile config ve anahtar dosyaları oluşur,{' '}
+                  <code>python3 kabuk.py run "&lt;görev&gt;"</code> ile ilk iş başlar.
+                  Tüm seçenekler <a href="/download">indirme sayfasında</a>.
+                </p>
+              </section>
+
+              <section className="docs-section" id="cli">
+                <h2>CLI</h2>
+                <p>
+                  <code>kabuk.py</code> tüm arayüzlerin arkasındaki motoru sürer. Genel seçenekler:
+                  {' '}<code>--config</code>, <code>--keys</code>, <code>--yes</code> (onayları kabul et) ve{' '}
+                  <code>--allow-dangerous</code> (riskli / workspace dışı işlemleri de onayla).
+                </p>
+                <div className="docs-tablewrap">
+                  <table className="docs-table">
+                    <thead>
+                      <tr><th>Komut</th><th>Açıklama</th></tr>
+                    </thead>
+                    <tbody>
+                      {CLI_COMMANDS.map(([cmd, desc]) => (
+                        <tr key={cmd}><td>{cmd}</td><td>{desc}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p>Tipik akış:</p>
+                <pre className="docs-code">{`python3 kabuk.py init
+python3 kabuk.py run "auth akışındaki hatayı düzelt ve testi yeşil yap"
+python3 kabuk.py handoff
+python3 kabuk.py diff`}</pre>
+                <p>
+                  Her ajan çıktısı kısa bir JSON durum fişine zorlanır
+                  (<code>status / files / error / next</code>); sohbet balonu yerine kanıt döner.
+                  Komutların güncel listesi her zaman <code>python3 kabuk.py --help</code> çıktısındadır.
+                </p>
+              </section>
+
+              <section className="docs-section" id="yapilandirma">
+                <h2>Yapılandırma</h2>
+                <ul>
+                  <li><code>python3 kabuk.py init</code> — <code>config.json</code>, <code>keys.json</code> ve uygun <code>.gitignore</code> oluşturur.</li>
+                  <li>Repoda hazır şablonlar: <code>config.example.json</code> ve <code>keys.example.json</code> — kopyalayıp doldurun.</li>
+                  <li>Alternatif dosya yolları <code>--config</code> ve <code>--keys</code> bayraklarıyla verilebilir.</li>
+                  <li>Gerçek anahtarlar yalnızca <code>keys.json</code> içinde yaşar; bu dosya repoya girmez (<code>.gitignore</code> korur) ve paketlere dâhil edilmez.</li>
+                  <li>Ajan rolleri ve tanımlar <code>config.json</code> üzerinden düzenlenebilir.</li>
+                </ul>
+              </section>
+
+              <section className="docs-section" id="saglayicilar">
+                <h2>Sağlayıcılar ve API havuzu</h2>
+                <p>
+                  Aynı sağlayıcıya sınırsız anahtar ekleyebilirsiniz; kota, ajan veya anahtar sınırı yoktur.
+                  Havuz anahtar/model rotasyonu yapar, 429'da <code>Retry-After</code> cooldown'ına girer ve
+                  tüm bulutlar dolunca yerel modele düşer.
+                </p>
+                <div className="docs-tablewrap">
+                  <table className="docs-table">
+                    <thead>
+                      <tr><th>ID</th><th>Sağlayıcı</th><th>Uç nokta</th><th>Örnek model</th></tr>
+                    </thead>
+                    <tbody>
+                      {PROVIDERS.map((p) => (
+                        <tr key={p.id}>
+                          <td>{p.id}</td>
+                          <td>{p.name}</td>
+                          <td>{p.endpoint}</td>
+                          <td>{p.exampleModel}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p>Anahtar ekleme örneği (<code>--model</code> zorunludur):</p>
+                <pre className="docs-code">{addKeyExamples}</pre>
+                <p>
+                  Özel OpenAI-uyumlu uç noktalar da aynı havuza eklenebilir.
+                  Havuzun anlık durumu için <code>python3 kabuk.py pool</code>.
+                </p>
+              </section>
+
+              <section className="docs-section" id="mimari">
+                <h2>Mimari</h2>
+                <ul>
+                  <li><strong>core/</strong> — ajan orkestrasyonu, sağlayıcı havuzu, koşucu, HANDOFF üretimi, araçlar ve yapılandırma motorun kalbidir.</li>
+                  <li><strong>server.py</strong> — FastAPI köprüsü; yalnızca <code>127.0.0.1:8767</code> üzerinde, oturum tokenıyla dinler. REST ve WebSocket arayüzleri buradan geçer.</li>
+                  <li><strong>Electron masaüstü</strong> — <code>desktop/electron/main.cjs</code> yaşam döngüsünü ve köprüyü yönetir; renderer yalıtılmış preload IPC ile konuşur, Node entegrasyonu yoktur.</li>
+                  <li><strong>Durum fişi protokolü</strong> — her ajan <code>status / files / error / next</code> alanlı kısa JSON üretir; geçersiz JSON başarı sayılmaz.</li>
+                  <li><strong>Checkpoint</strong> — her kritik adımda <code>HANDOFF.md</code>, <code>state.json</code> ve git diff snapshot'ı kaydedilir; temiz uygulanmayan rollback dosyayı değiştirmez.</li>
+                </ul>
+              </section>
+
+              <section className="docs-section" id="desktop-build">
+                <h2>Masaüstü build</h2>
+                <p>Kökteki scriptler platformunuza uygun paketi uçtan uca derler:</p>
+                <pre className="docs-code">{`bash build.sh        # Linux: AppImage
+powershell -ExecutionPolicy Bypass -File .\\build.ps1   # Windows: Setup.exe`}</pre>
+                <p>Doğrudan Electron tarafı:</p>
+                <pre className="docs-code">{`cd desktop
+npm run dist:linux   # dist/Coderlost-x86_64.AppImage
+npm run dist:win     # dist/Coderlost-Setup-x64.exe`}</pre>
+                <p>
+                  PyInstaller backend'i (<code>coderlost-core</code>) her pakete gömülür; kullanıcının
+                  ayrıca Python veya FastAPI kurması gerekmez. GitHub Actions'taki{' '}
+                  <code>release.yml</code> workflow'u bu derlemeyi otomatik yapıp paketleri GitHub
+                  Release'e yükler. Çıktılar kökteki <code>dist/</code> klasöründedir.
+                </p>
+              </section>
+
+              <section className="docs-section" id="guvenlik">
+                <h2>Güvenlik sınırları</h2>
+                <ul>
+                  <li>Shell ve dosya işlemleri onaysız koşmaz; tehlikeli ve workspace dışı işler ayrıca işaretlenir.</li>
+                  <li><code>--yes</code> yalnızca workspace dışı olmayan onayları kabul eder; <code>--allow-dangerous</code> ikisini de açar.</li>
+                  <li>Köprü yalnızca <code>127.0.0.1</code>'de dinler ve her istekte oturum tokenı ister.</li>
+                  <li>Secret'lar arayüz snapshot'larına ve indirilen paketlere eklenmez; <code>keys.json</code> repo dışında kalır.</li>
+                </ul>
+              </section>
+
+              <section className="docs-section" id="sorun-giderme">
+                <h2>Sorun giderme</h2>
+                <ul>
+                  <li><strong>AppImage açılmıyor</strong> — dosyayı çalıştırılabilir yapın: <code>chmod +x Coderlost-x86_64.AppImage</code>. Bazı sistemlerde FUSE gerekir; AppImage kendini çıkarıp çalıştıracak şekilde paketlenir.</li>
+                  <li><strong>Windows SmartScreen uyarısı</strong> — paketler henüz kod imzalı değildir; "Yine de çalıştır" ile devam edebilirsiniz.</li>
+                  <li><strong>Port dolu (8767)</strong> — AppImage başlangıcı 8767–8866 aralığında boş port arar; başka bir Coderlost kopyası çalışıyorsa sorun değil, yeni kopya boş porta yerleşir.</li>
+                  <li><strong>Python bulunamıyor</strong> — hazır paketlerde gerekmez. Kaynak build için Python 3.10+ ve Node.js 20+ gerekir.</li>
+                  <li><strong>Komut listesi değişmiş olabilir</strong> — <code>python3 kabuk.py --help</code> her zaman güncel listeyi gösterir.</li>
+                </ul>
+                <p>
+                  Hâlâ takıldığınız bir nokta varsa <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub deposunda</a> issue açın.
+                </p>
+              </section>
+            </div>
+          </div>
+        </main>
+
+        <footer className="site-footer">
+          <div className="footer-brand">
+            <a className="site-brand" href={DOCS_URL}><span className="brand-mark">&gt;_</span><span>Coderlost Docs</span></a>
+            <p>Kurulum · CLI · mimari · sorun giderme</p>
+          </div>
+          <nav className="footer-links" aria-label="Alt bilgi">
+            <a href="/">Ana sayfa</a>
+            <a href="/download">İndir <ArrowRight size={13} /></a>
+            <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
+          </nav>
+        </footer>
+      </div>
+    </MotionConfig>
+  );
+}
+
+========================================================================
+DOSYA: src/download/download.ts
+========================================================================
+
+import JSZip from 'jszip';
+import { packageFiles, type PackageKind } from './files';
+
+export function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export async function createSourcePackage(kind: PackageKind, onProgress: (percent: number) => void) {
+  const zip = new JSZip();
+  const root = zip.folder(kind === 'desktop' ? 'Coderlost-Desktop' : 'Coderlost-CLI')!;
+  packageFiles(kind).forEach((item) => {
+    if (item.binary) root.file(item.path, item.content.split(',')[1] || '', { base64: true });
+    else root.file(item.path, item.content);
+  });
+  const blob = await zip.generateAsync(
+    { type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } },
+    (metadata) => onProgress(Math.round(metadata.percent)),
+  );
+  return blob;
+}
+
+export async function sha256(blob: Blob) {
+  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function copyText(text: string) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  const copied = document.execCommand('copy');
+  textarea.remove();
+  if (!copied) throw new Error('Kopyalama desteklenmiyor.');
+}
+
+========================================================================
+DOSYA: src/download/files.ts
+========================================================================
+
+/**
+ * Kaynak paketi manifesti.
+ *
+ * Dosya içerikleri build sırasında `import.meta.glob` ile gömülür.
+ * Statik `?raw` import'larının aksine glob, dosyayı bulamazsa build'i
+ * patlatmaz; ilgili girdi boş içerikle listelenir ve aşağıdaki
+ * `checkSourceManifest()` ile raporlanır (güvenli fallback).
+ */
+
+type RawMap = Record<string, string>;
+
+const coreRaw = import.meta.glob('../../core/*.py', { eager: true, query: '?raw', import: 'default' }) as unknown as RawMap;
+const cliRaw = import.meta.glob('../../cli/*.py', { eager: true, query: '?raw', import: 'default' }) as unknown as RawMap;
+const rootRaw = import.meta.glob(
+  [
+    '../../server.py',
+    '../../server_support.py',
+    '../../kabuk.py',
+    '../../requirements-desktop.txt',
+    '../../requirements-build.txt',
+    '../../config.example.json',
+    '../../keys.example.json',
+    '../../README.md',
+    '../../.gitignore',
+    '../../build.sh',
+    '../../build.ps1',
+    '../../desktop/electron-builder.yml',
+    '../../desktop/package.json',
+    '../../desktop/package-lock.json',
+    '../../desktop/vite.config.ts',
+    '../../desktop/tsconfig.json',
+    '../../desktop/index.html',
+    '../../desktop/README.md',
+    '../../desktop/start-linux.sh',
+    '../../desktop/start-windows.cmd',
+  ],
+  // Açık desen sayesinde .gitignore da yakalanır (Vite glob'unun dot seçeneği yoktur).
+  { eager: true, query: '?raw', import: 'default' },
+) as unknown as RawMap;
+const desktopSrcRaw = import.meta.glob(
+  ['../../desktop/src/**/*.tsx', '../../desktop/src/**/*.ts', '../../desktop/src/**/*.css'],
+  { eager: true, query: '?raw', import: 'default' },
+) as unknown as RawMap;
+const desktopElectronRaw = import.meta.glob(
+  ['../../desktop/electron/*.cjs', '../../desktop/electron/*.html'],
+  { eager: true, query: '?raw', import: 'default' },
+) as unknown as RawMap;
+const desktopScriptsRaw = import.meta.glob(
+  ['../../desktop/scripts/*.cjs', '../../desktop/scripts/*.mjs', '../../desktop/scripts/*.py'],
+  { eager: true, query: '?raw', import: 'default' },
+) as unknown as RawMap;
+const buildIconsRaw = import.meta.glob(
+  ['../../desktop/build/icon.png', '../../desktop/build/icon.ico'],
+  { eager: true, query: '?inline', import: 'default' },
+) as unknown as RawMap;
+
+function normalizeKey(key: string): string {
+  let s = key.replace(/\\/g, '/');
+  while (s.startsWith('../')) s = s.slice(3);
+  while (s.startsWith('./')) s = s.slice(2);
+  return s;
+}
+
+/** Glob anahtarında yolu bulur; dosya yoksa boş metin (güvenli fallback) döner. */
+function lookupRaw(map: RawMap, path: string): string {
+  const exact = Object.keys(map).find((k) => normalizeKey(k) === path);
+  if (exact) return map[exact];
+  const suffix = Object.keys(map).find((k) => normalizeKey(k).endsWith(`/${path}`));
+  return suffix ? map[suffix] : '';
+}
+
+export type SourceFile = { path: string; content: string; binary?: boolean };
+
+const fromMap = (map: RawMap, path: string, binary = false): SourceFile => ({
+  path,
+  content: lookupRaw(map, path),
+  binary,
+});
+
+const coreFiles: SourceFile[] = [
+  'core/__init__.py', 'core/models.py', 'core/config.py', 'core/providers.py', 'core/pool.py',
+  'core/handoff.py', 'core/agents.py', 'core/tools.py', 'core/runner.py',
+].map((path) => fromMap(coreRaw, path));
+
+const cliFiles: SourceFile[] = ['cli/__init__.py', 'cli/main.py'].map((path) => fromMap(cliRaw, path));
+
+const sharedFiles: SourceFile[] = [
+  'kabuk.py', 'config.example.json', 'keys.example.json', 'README.md', '.gitignore',
+].map((path) => fromMap(rootRaw, path));
+
+const startLinux = lookupRaw(rootRaw, 'desktop/start-linux.sh');
+const startWindows = lookupRaw(rootRaw, 'desktop/start-windows.cmd');
+
+export const DESKTOP_FILES: SourceFile[] = [
+  ...sharedFiles,
+  ...coreFiles,
+  ...cliFiles,
+  fromMap(rootRaw, 'server.py'),
+  fromMap(rootRaw, 'server_support.py'),
+  fromMap(rootRaw, 'requirements-desktop.txt'),
+  fromMap(rootRaw, 'requirements-build.txt'),
+  fromMap(rootRaw, 'desktop/electron-builder.yml'),
+  fromMap(desktopScriptsRaw, 'desktop/scripts/make-icons.mjs'),
+  fromMap(desktopScriptsRaw, 'desktop/scripts/build-backend.mjs'),
+  fromMap(desktopScriptsRaw, 'desktop/scripts/build_backend.py'),
+  fromMap(desktopScriptsRaw, 'desktop/scripts/afterPack.cjs'),
+  fromMap(desktopScriptsRaw, 'desktop/scripts/verify-build.cjs'),
+  fromMap(desktopElectronRaw, 'desktop/electron/loading.html'),
+  fromMap(desktopElectronRaw, 'desktop/electron/error.html'),
+  fromMap(desktopElectronRaw, 'desktop/electron/main.cjs'),
+  fromMap(desktopElectronRaw, 'desktop/electron/preload.cjs'),
+  fromMap(rootRaw, 'build.sh'),
+  fromMap(rootRaw, 'build.ps1'),
+  fromMap(buildIconsRaw, 'desktop/build/icon.png', true),
+  fromMap(buildIconsRaw, 'desktop/build/icon.ico', true),
+  fromMap(rootRaw, 'desktop/package.json'),
+  fromMap(rootRaw, 'desktop/package-lock.json'),
+  fromMap(rootRaw, 'desktop/vite.config.ts'),
+  fromMap(rootRaw, 'desktop/tsconfig.json'),
+  fromMap(rootRaw, 'desktop/index.html'),
+  fromMap(rootRaw, 'desktop/README.md'),
+  fromMap(rootRaw, 'desktop/start-linux.sh'),
+  fromMap(rootRaw, 'desktop/start-windows.cmd'),
+  fromMap(desktopSrcRaw, 'desktop/src/App.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/api.ts'),
+  fromMap(desktopSrcRaw, 'desktop/src/types.ts'),
+  fromMap(desktopSrcRaw, 'desktop/src/main.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/styles.css'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/Sidebar.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/RunScreen.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/AgentsScreen.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/ProvidersScreen.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/HandoffScreen.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/ApprovalCenter.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/WorkspaceSidebar.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/PromptBar.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/Inspector.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/ChatView.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/SettingsPanel.tsx'),
+  fromMap(desktopSrcRaw, 'desktop/src/components/ui.tsx'),
+];
+
+export const CLI_FILES: SourceFile[] = [...sharedFiles, ...coreFiles, ...cliFiles];
+
+export const START_SCRIPTS = {
+  linux: { filename: 'start-linux.sh', content: startLinux },
+  windows: { filename: 'start-windows.cmd', content: startWindows },
+};
+
+export const INSTALL_GUIDES = {
+  linux: {
+    name: 'CachyOS / Linux', short: 'Linux', command: 'cd desktop && bash start-linux.sh',
+    cliCommand: 'python3 kabuk.py init', requirement: 'Python 3.10+ · Node.js 20+ · python3-venv',
+    steps: ['ZIP’i bir klasöre çıkarın.', 'Terminalde desktop klasörüne geçin.', 'start-linux.sh bağımlılıkları kursun ve uygulamayı açsın.'],
+  },
+  windows: {
+    name: 'Windows 10 / 11', short: 'Windows', command: 'cd desktop && start-windows.cmd',
+    cliCommand: 'py kabuk.py init', requirement: 'Python 3 · Node.js 20+ · PowerShell / CMD',
+    steps: ['ZIP’i bir klasöre çıkarın.', 'CMD veya PowerShell’de desktop klasörüne geçin.', 'start-windows.cmd sanal ortamı ve arayüzü başlatsın.'],
+  },
+} as const;
+
+export type OSKey = keyof typeof INSTALL_GUIDES;
+export type PackageKind = 'desktop' | 'cli';
+
+export function packageFiles(kind: PackageKind) {
+  return kind === 'desktop' ? DESKTOP_FILES : CLI_FILES;
+}
+
+export function sourceBytes(item: SourceFile) {
+  if (!item.binary) return new TextEncoder().encode(item.content).length;
+  const base64 = item.content.split(',')[1] || '';
+  return Math.floor(base64.length * 3 / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
+}
+
+export function packageBytes(kind: PackageKind) {
+  return packageFiles(kind).reduce((total, item) => total + sourceBytes(item), 0);
+}
+
+export function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Manifest kontrolü: eksik dosyaları raporla, sessiz geçme.          */
+/* ------------------------------------------------------------------ */
+
+export type SourceManifestCheck = { kind: PackageKind; total: number; missing: string[] };
+
+export function checkSourceManifest(kind: PackageKind): SourceManifestCheck {
+  const files = packageFiles(kind);
+  return {
+    kind,
+    total: files.length,
+    missing: files.filter((f) => !f.content).map((f) => f.path),
+  };
+}
+
+export const SOURCE_MANIFEST_CHECKS: Record<PackageKind, SourceManifestCheck> = {
+  desktop: checkSourceManifest('desktop'),
+  cli: checkSourceManifest('cli'),
+};
+
+for (const check of Object.values(SOURCE_MANIFEST_CHECKS)) {
+  if (check.missing.length > 0) {
+    console.warn(
+      `[Coderlost Kaynak Manifesti] ${check.kind} paketinde ${check.missing.length} dosya bulunamadı; boş bırakıldı:`,
+      check.missing.join(', '),
+    );
+  }
+}
+
+========================================================================
+DOSYA: src/links.ts
+========================================================================
+
+/* Sitede paylaşılan sabit adresler: indirme ve dokümantasyon linkleri. */
+
+export const REPO_URL = 'https://github.com/OMGesce11/Coderlost';
+export const RELEASE_PAGE_URL = `${REPO_URL}/releases/tag/desktop-downloads`;
+export const RELEASE_BASE = `${REPO_URL}/releases/download/desktop-downloads`;
+export const APPIMAGE_URL = `${RELEASE_BASE}/Coderlost-x86_64.AppImage`;
+export const SETUP_EXE_URL = `${RELEASE_BASE}/Coderlost-Setup-x64.exe`;
+export const DOCS_URL = 'https://docscoderlost.vercel.app';
+
+/** localStorage'da saklanan sayfa tema rengini oku (sayfalar arası tutarlılık). */
+const ACCENT_IDS = ['phosphor', 'ice', 'amber', 'violet'] as const;
+export type AccentId = (typeof ACCENT_IDS)[number];
+
+export function storedAccent(): AccentId {
+  try {
+    const saved = localStorage.getItem('coderlost.site.accent');
+    return ACCENT_IDS.includes(saved as AccentId) ? (saved as AccentId) : 'phosphor';
+  } catch {
+    return 'phosphor';
+  }
+}
+
+========================================================================
+DOSYA: vite.config.ts
+========================================================================
+
+import path from "path";
+import { fileURLToPath } from "url";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+import { viteSingleFile } from "vite-plugin-singlefile";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react(), tailwindcss(), viteSingleFile()],
+  // Arena canlı önizlemesi ve yerel ağdan erişim için host izni
+  // (yalnızca geliştirme/önizleme sunucularını etkiler; üretim çıktısı tek dosyadır).
+  server: { allowedHosts: true },
+  preview: { allowedHosts: true },
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "src"),
+    },
+  },
+});
+
+========================================================================
+DOSYA: vercel.json
+========================================================================
+
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+}
+
+========================================================================
+DOSYA: package.json
+========================================================================
+
+{
+  "name": "react-vite-tailwind",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "clsx": "2.1.1",
+    "framer-motion": "^15.0.3",
+    "jszip": "^3.10.2",
+    "lucide-react": "^1.96.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "tailwind-merge": "3.4.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.1.17",
+    "@types/node": "22.19.17",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "5.1.1",
+    "tailwindcss": "4.1.17",
+    "typescript": "5.9.3",
+    "vite": "7.3.7",
+    "vite-plugin-singlefile": "2.3.0"
+  }
+}
+
+========================================================================
+DOSYA: tsconfig.json
+========================================================================
+
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "types": ["node"],
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+
+    /* Path mapping */
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"]
+    },
+
+    /* Linting */
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src", "vite.config.ts"]
+}
+
+========================================================================
+DOSYA: .github/workflows/release.yml
+========================================================================
+
+name: Desktop Release (AppImage + Windows .exe)
+
+# Masaüstü paketleri iki ayrı işletim sistemi runner'ında derlenir:
+# PyInstaller backend'i ve Electron native hedefleri bulundukları OS'te
+# üretilir (çapraz derleme yok). Çıktılar kalıcı indirme adresleri için
+# "desktop-downloads" release'ine asset olarak yüklenir; web sitesi
+# (Vercel) indirme butonlarını bu release'e bağlar.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "arena/**"
+    paths:
+      - ".github/workflows/release.yml"
+      - "desktop/**"
+      - "core/**"
+      - "server.py"
+      - "server_support.py"
+      - "kabuk.py"
+      - "config.example.json"
+      - "keys.example.json"
+      - "requirements-build.txt"
+      - "requirements-desktop.txt"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    name: Linux AppImage
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Node 22 kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: AppImage araçlarını hazırla (varsa)
+        run: |
+          sudo apt-get update -qq || true
+          sudo apt-get install -y fakeroot libfuse2t64 || sudo apt-get install -y fakeroot libfuse2 || true
+
+      - name: Python venv ve backend bağımlılıkları
+        run: |
+          python -m venv desktop/.venv
+          desktop/.venv/bin/python -m pip install --upgrade pip
+          desktop/.venv/bin/python -m pip install -r requirements-build.txt
+
+      - name: Node bağımlılıkları
+        working-directory: desktop
+        run: npm ci
+
+      - name: AppImage derle (dist:linux)
+        working-directory: desktop
+        run: npm run dist:linux
+
+      - name: Artifact yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: coderlost-linux-appimage
+          path: dist/Coderlost-*.AppImage
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Windows Setup.exe
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Node 22 kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Python venv ve backend bağımlılıkları
+        run: |
+          python -m venv desktop/.venv
+          desktop/.venv/Scripts/python.exe -m pip install --upgrade pip
+          desktop/.venv/Scripts/python.exe -m pip install -r requirements-build.txt
+
+      - name: Node bağımlılıkları
+        working-directory: desktop
+        run: npm ci
+
+      - name: Windows kurulumu derle (dist:win)
+        working-directory: desktop
+        run: npm run dist:win
+
+      - name: Artifact yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: coderlost-windows-setup
+          path: dist/Coderlost-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: GitHub Release'e aktar
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Artifact'leri indir
+        uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Release assetlerini güncelle
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -lh assets
+          TAG="desktop-downloads"
+          NOTES="Coderlost masaustu paketleri — her release calistirmasinda CI tarafindan guncellenir.
+
+          - **Linux:** Coderlost-x86_64.AppImage — indirin, calistirilabilir yapin (chmod +x), calistirin.
+          - **Windows:** Coderlost-Setup-x64.exe — NSIS kurulumu.
+
+          Derleme commit'i: ${{ github.sha }} (${{ github.ref_name }}, ${{ github.event_name }})"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes "$NOTES"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Coderlost Desktop — AppImage & Windows .exe" --notes "$NOTES"
+          fi
+          gh release upload "$TAG" assets/* --clobber --repo "$GITHUB_REPOSITORY"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,assets --jq '{url, tagName, assets: [.assets[] | {name, size}]}'

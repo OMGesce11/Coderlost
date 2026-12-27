@@ -1,0 +1,155 @@
+name: Desktop Release (AppImage + Windows .exe)
+
+# Masaüstü paketleri iki ayrı işletim sistemi runner'ında derlenir:
+# PyInstaller backend'i ve Electron native hedefleri bulundukları OS'te
+# üretilir (çapraz derleme yok). Çıktılar kalıcı indirme adresleri için
+# "desktop-downloads" release'ine asset olarak yüklenir; web sitesi
+# (Vercel) indirme butonlarını bu release'e bağlar.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "arena/**"
+    paths:
+      - ".github/workflows/release.yml"
+      - "desktop/**"
+      - "core/**"
+      - "server.py"
+      - "server_support.py"
+      - "kabuk.py"
+      - "config.example.json"
+      - "keys.example.json"
+      - "requirements-build.txt"
+      - "requirements-desktop.txt"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    name: Linux AppImage
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Node 22 kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: AppImage araçlarını hazırla (varsa)
+        run: |
+          sudo apt-get update -qq || true
+          sudo apt-get install -y fakeroot libfuse2t64 || sudo apt-get install -y fakeroot libfuse2 || true
+
+      - name: Python venv ve backend bağımlılıkları
+        run: |
+          python -m venv desktop/.venv
+          desktop/.venv/bin/python -m pip install --upgrade pip
+          desktop/.venv/bin/python -m pip install -r requirements-build.txt
+
+      - name: Node bağımlılıkları
+        working-directory: desktop
+        run: npm ci
+
+      - name: AppImage derle (dist:linux)
+        working-directory: desktop
+        run: npm run dist:linux
+
+      - name: Artifact yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: coderlost-linux-appimage
+          path: dist/Coderlost-*.AppImage
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Windows Setup.exe
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Node 22 kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Python venv ve backend bağımlılıkları
+        run: |
+          python -m venv desktop/.venv
+          desktop/.venv/Scripts/python.exe -m pip install --upgrade pip
+          desktop/.venv/Scripts/python.exe -m pip install -r requirements-build.txt
+
+      - name: Node bağımlılıkları
+        working-directory: desktop
+        run: npm ci
+
+      - name: Windows kurulumu derle (dist:win)
+        working-directory: desktop
+        run: npm run dist:win
+
+      - name: Artifact yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: coderlost-windows-setup
+          path: dist/Coderlost-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: GitHub Release'e aktar
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Artifact'leri indir
+        uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Release assetlerini güncelle
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -lh assets
+          TAG="desktop-downloads"
+          NOTES="Coderlost masaustu paketleri — her release calistirmasinda CI tarafindan guncellenir.
+
+          - **Linux:** Coderlost-x86_64.AppImage — indirin, calistirilabilir yapin (chmod +x), calistirin.
+          - **Windows:** Coderlost-Setup-x64.exe — NSIS kurulumu.
+
+          Derleme commit'i: ${{ github.sha }} (${{ github.ref_name }}, ${{ github.event_name }})"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes "$NOTES"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Coderlost Desktop — AppImage & Windows .exe" --notes "$NOTES"
+          fi
+          gh release upload "$TAG" assets/* --clobber --repo "$GITHUB_REPOSITORY"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,assets --jq '{url, tagName, assets: [.assets[] | {name, size}]}'

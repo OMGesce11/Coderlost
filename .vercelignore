@@ -1,0 +1,10 @@
+# Vercel deployment'ına girmesine gerek olmayan büyük/yerel çıktılar.
+# (Site build'i kökteki kaynaklardan beslenir; bu dosyalar deploy'u hızlandırır.)
+desktop/release/
+desktop/dist-backend/
+desktop/.pyinstaller/
+node_modules/
+desktop/node_modules/
+dist/
+.venv/
+desktop/.venv/
