@@ -228,7 +228,7 @@ export default function DownloadPage() {
 
           <p className="page-note">
             Hazır paketler GitHub Release'ten dağıtılır: <a href={RELEASE_PAGE_URL} target="_blank" rel="noreferrer">release sayfası</a>.
-            Ayrıntılı kurulum, CLI ve mimari belgeleri: <a href={DOCS_URL}>docs.coderlost.vercel.app</a>.
+            Ayrıntılı kurulum, CLI ve mimari belgeleri: <a href={DOCS_URL}>docscoderlost.vercel.app</a>.
           </p>
         </main>
 
