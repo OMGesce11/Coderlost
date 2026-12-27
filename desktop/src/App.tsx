@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, CheckCircle2, RefreshCw, Wifi, WifiOff, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, RefreshCw, Settings, X } from 'lucide-react';
 import { api, initializeApi, openEventStream } from './api';
 import type { BridgeEvent, LogItem, RunMode, SessionRecord, Snapshot, StatusNote, UISettings, WorkspaceEntry } from './types';
 import WorkspaceSidebar from './components/WorkspaceSidebar';
@@ -191,12 +191,112 @@ export default function App() {
   };
 
   const selectedModelName = selectedModel.includes('::') ? selectedModel.slice(selectedModel.indexOf('::') + 2) : '';
-  if (fatal && !snapshot) return <div className="fatal-screen"><AlertCircle size={22} /><h1>Core</h1><code>{fatal}</code><button type="button" className="btn" onClick={() => void refresh().catch((error) => setFatal(error.message))}><RefreshCw size={13} />Yeniden dene</button></div>;
-  return <div className="desktop-shell">
-    {snapshot ? <><WorkspaceSidebar snapshot={snapshot} tree={tree} activeSession={activeSession} onSession={(id: string) => void loadSession(id)} onSettings={() => setSettingsOpen(true)} />
-      <main className="chat-workspace"><header className="workspace-topbar"><span>{snapshot.state.current_agent || 'Coderlost'}</span><span className="topbar-model">{snapshot.state.active_model || selectedModelName || 'arena-auto'}</span><span className={`connection ${connected ? 'online' : 'offline'}`}>{connected ? <Wifi size={11} /> : <WifiOff size={11} />}</span></header><ChatView items={items} approval={snapshot.approvals[0]} onApproval={(id: string, approved: boolean) => void approval(id, approved)} result={snapshot.last_result} onRollback={() => void rollback()} /><PromptBar snapshot={snapshot} task={task} agentMode={agentMode} selectedAgent={selectedAgent} selectedAgents={selectedAgents} mode={mode} onTask={setTask} onAgentMode={changeAgentMode} onAgent={selectAgent} onAgents={setSelectedAgents} onMode={setMode} selectedModel={selectedModel} onModel={setSelectedModel} onStart={() => void start()} onStop={() => void stop()} onAuto={() => void enableAuto()} /></main>
-      <Inspector snapshot={snapshot} notes={notes} logs={logs} onCheckpoint={() => void checkpoint()} onRollback={() => void rollback()} /></> : <div className="loading-screen"><Spinner size={20} /></div>}
-    <AnimatePresence>{settingsOpen && snapshot && <SettingsPanel snapshot={snapshot} onClose={() => setSettingsOpen(false)} onSaved={settingsSaved} onError={(message: string) => notify(message, true)} />}</AnimatePresence>
-    <div className="toast-stack"><AnimatePresence>{toasts.map((toast) => <motion.button type="button" key={toast.id} className={toast.error ? 'error' : ''} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} onClick={() => setToasts((current) => current.filter((item) => item.id !== toast.id))}>{toast.error ? <AlertCircle size={12} /> : <CheckCircle2 size={12} />}{toast.text}<X size={10} /></motion.button>)}</AnimatePresence></div>
-  </div>;
+  if (fatal && !snapshot) return (
+    <div className="fatal-screen">
+      <div className="fatal-mark"><AlertCircle size={22} /></div>
+      <h1>Core bağlantısı yok</h1>
+      <p>Electron köprüsü bulunamadı. Uygulamayı start scriptiyle açın.</p>
+      <code>{fatal}</code>
+      <button type="button" className="btn" onClick={() => void refresh().catch((error) => setFatal(error.message))}>
+        <RefreshCw size={13} />Yeniden dene
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="shell">
+      {snapshot ? (
+        <>
+          <WorkspaceSidebar
+            snapshot={snapshot}
+            tree={tree}
+            activeSession={activeSession}
+            onSession={(id: string) => void loadSession(id)}
+            onSettings={() => setSettingsOpen(true)}
+          />
+          <section className="stage">
+            <header className="stagebar">
+              <span className={`status-dot ${snapshot.running ? 'running' : 'ready'}`} />
+              <span className="stage-title">{snapshot.state.current_agent || 'Coderlost'}</span>
+              <span className="stage-model">{snapshot.state.active_model || selectedModelName || 'arena-auto'}</span>
+              <span className="stage-right">
+                <span className={`conn ${connected ? 'online' : 'offline'}`}>
+                  <span className="conn-dot" />{connected ? 'bağlı' : 'bağlantı yok'}
+                </span>
+                <button type="button" className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Ayarlar">
+                  <Settings size={15} />
+                </button>
+              </span>
+            </header>
+            <ChatView
+              items={items}
+              approval={snapshot.approvals[0]}
+              onApproval={(id: string, approved: boolean) => void approval(id, approved)}
+              result={snapshot.last_result}
+              onRollback={() => void rollback()}
+              onSuggest={setTask}
+            />
+            <PromptBar
+              snapshot={snapshot}
+              task={task}
+              agentMode={agentMode}
+              selectedAgent={selectedAgent}
+              selectedAgents={selectedAgents}
+              mode={mode}
+              selectedModel={selectedModel}
+              onTask={setTask}
+              onAgentMode={changeAgentMode}
+              onAgent={selectAgent}
+              onAgents={setSelectedAgents}
+              onMode={setMode}
+              onModel={setSelectedModel}
+              onStart={() => void start()}
+              onStop={() => void stop()}
+              onAuto={() => void enableAuto()}
+            />
+          </section>
+          <Inspector
+            snapshot={snapshot}
+            notes={notes}
+            logs={logs}
+            onCheckpoint={() => void checkpoint()}
+            onRollback={() => void rollback()}
+          />
+        </>
+      ) : (
+        <div className="loading-screen"><Spinner size={22} /></div>
+      )}
+
+      <AnimatePresence>
+        {settingsOpen && snapshot && (
+          <SettingsPanel
+            snapshot={snapshot}
+            onClose={() => setSettingsOpen(false)}
+            onSaved={settingsSaved}
+            onError={(message: string) => notify(message, true)}
+          />
+        )}
+      </AnimatePresence>
+
+      <div className="toast-stack">
+        <AnimatePresence>
+          {toasts.map((toast) => (
+            <motion.button
+              type="button"
+              key={toast.id}
+              className={toast.error ? 'toast error' : 'toast'}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setToasts((current) => current.filter((item) => item.id !== toast.id))}
+            >
+              {toast.error ? <AlertCircle size={12} /> : <CheckCircle2 size={12} />}
+              {toast.text}
+              <X size={10} />
+            </motion.button>
+          ))}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
 }
