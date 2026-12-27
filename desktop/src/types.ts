@@ -89,7 +89,7 @@ export type SessionSummary = {
   task: string;
   status: string;
   updated_at: number;
-  config: { agent_mode: 'single' | 'multi'; agent_ids: string[]; mode: RunMode };
+  config: { agent_mode: 'single' | 'multi'; agent_ids: string[]; mode: RunMode; provider_id?: string; model?: string };
   result: RunResult | null;
 };
 
@@ -148,7 +148,7 @@ export type Snapshot = {
   workspace: string;
   sessions: SessionSummary[];
   current_session_id: string;
-  run_config: { agent_mode: 'single' | 'multi'; agent_ids: string[]; mode: RunMode };
+  run_config: { agent_mode: 'single' | 'multi'; agent_ids: string[]; mode: RunMode; provider_id?: string; model?: string };
   ui_settings: UISettings;
 };
 

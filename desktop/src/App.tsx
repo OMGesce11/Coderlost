@@ -25,6 +25,7 @@ export default function App() {
   const [selectedAgent, setSelectedAgent] = useState('coder');
   const [selectedAgents, setSelectedAgents] = useState<string[]>(['coder']);
   const [mode, setMode] = useState<RunMode>('fast');
+  const [selectedModel, setSelectedModel] = useState(() => { try { return localStorage.getItem('coderlost.selectedModel') || ''; } catch { return ''; } });
   const [activeSession, setActiveSession] = useState('live');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -119,6 +120,16 @@ export default function App() {
     setSelectedAgent(defaultAgent); setSelectedAgents([defaultAgent]); setMode('fast');
   }, [snapshot]);
   useEffect(() => { document.documentElement.dataset.theme = snapshot?.ui_settings.theme || 'graphite'; }, [snapshot?.ui_settings.theme]);
+  useEffect(() => { try { localStorage.setItem('coderlost.selectedModel', selectedModel); } catch { /* yok say */ } }, [selectedModel]);
+  useEffect(() => {
+    if (!selectedModel || !snapshot) return;
+    const cut = selectedModel.indexOf('::');
+    if (cut < 0) { setSelectedModel(''); return; }
+    const providerId = selectedModel.slice(0, cut);
+    const model = selectedModel.slice(cut + 2);
+    const exists = snapshot.providers.some((provider) => provider.id === providerId && provider.credentials.some((credential) => credential.enabled && credential.model === model));
+    if (!exists) setSelectedModel('');
+  }, [selectedModel, snapshot]);
 
   const loadSession = async (id: string) => {
     try {
@@ -142,7 +153,9 @@ export default function App() {
     setItems([{ id: `chat-${++chatId.current}`, kind: 'user', title: 'sen', text: task.trim(), at: Date.now() / 1000 }]);
     setLogs([]); setNotes({}); setActiveSession('live');
     try {
-      await api.run(task.trim(), agentMode === 'single' ? 'fast' : mode, '', agentMode, agentIds);
+      const cut = selectedModel.indexOf('::');
+      const selection = cut > 0 ? { providerId: selectedModel.slice(0, cut), model: selectedModel.slice(cut + 2) } : undefined;
+      await api.run(task.trim(), agentMode === 'single' ? 'fast' : mode, '', agentMode, agentIds, selection);
       const next = await refresh();
       if (next) setActiveSession(next.current_session_id);
       setTask('');
@@ -177,10 +190,11 @@ export default function App() {
     else if (selectedAgents.length <= 1) setSelectedAgents(snapshot?.agents.filter((agent) => agent.enabled).slice(0, 4).map((agent) => agent.id) || [selectedAgent]);
   };
 
+  const selectedModelName = selectedModel.includes('::') ? selectedModel.slice(selectedModel.indexOf('::') + 2) : '';
   if (fatal && !snapshot) return <div className="fatal-screen"><AlertCircle size={22} /><h1>Core</h1><code>{fatal}</code><button type="button" className="btn" onClick={() => void refresh().catch((error) => setFatal(error.message))}><RefreshCw size={13} />Yeniden dene</button></div>;
   return <div className="desktop-shell">
     {snapshot ? <><WorkspaceSidebar snapshot={snapshot} tree={tree} activeSession={activeSession} onSession={(id: string) => void loadSession(id)} onSettings={() => setSettingsOpen(true)} />
-      <main className="chat-workspace"><header className="workspace-topbar"><span>{snapshot.state.current_agent || 'Coderlost'}</span><span className="topbar-model">{snapshot.state.active_model || 'arena-auto'}</span><span className={`connection ${connected ? 'online' : 'offline'}`}>{connected ? <Wifi size={11} /> : <WifiOff size={11} />}</span></header><ChatView items={items} approval={snapshot.approvals[0]} onApproval={(id: string, approved: boolean) => void approval(id, approved)} result={snapshot.last_result} onRollback={() => void rollback()} /><PromptBar snapshot={snapshot} task={task} agentMode={agentMode} selectedAgent={selectedAgent} selectedAgents={selectedAgents} mode={mode} onTask={setTask} onAgentMode={changeAgentMode} onAgent={selectAgent} onAgents={setSelectedAgents} onMode={setMode} onStart={() => void start()} onStop={() => void stop()} onAuto={() => void enableAuto()} /></main>
+      <main className="chat-workspace"><header className="workspace-topbar"><span>{snapshot.state.current_agent || 'Coderlost'}</span><span className="topbar-model">{snapshot.state.active_model || selectedModelName || 'arena-auto'}</span><span className={`connection ${connected ? 'online' : 'offline'}`}>{connected ? <Wifi size={11} /> : <WifiOff size={11} />}</span></header><ChatView items={items} approval={snapshot.approvals[0]} onApproval={(id: string, approved: boolean) => void approval(id, approved)} result={snapshot.last_result} onRollback={() => void rollback()} /><PromptBar snapshot={snapshot} task={task} agentMode={agentMode} selectedAgent={selectedAgent} selectedAgents={selectedAgents} mode={mode} onTask={setTask} onAgentMode={changeAgentMode} onAgent={selectAgent} onAgents={setSelectedAgents} onMode={setMode} selectedModel={selectedModel} onModel={setSelectedModel} onStart={() => void start()} onStop={() => void stop()} onAuto={() => void enableAuto()} /></main>
       <Inspector snapshot={snapshot} notes={notes} logs={logs} onCheckpoint={() => void checkpoint()} onRollback={() => void rollback()} /></> : <div className="loading-screen"><Spinner size={20} /></div>}
     <AnimatePresence>{settingsOpen && snapshot && <SettingsPanel snapshot={snapshot} onClose={() => setSettingsOpen(false)} onSaved={settingsSaved} onError={(message: string) => notify(message, true)} />}</AnimatePresence>
     <div className="toast-stack"><AnimatePresence>{toasts.map((toast) => <motion.button type="button" key={toast.id} className={toast.error ? 'error' : ''} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} onClick={() => setToasts((current) => current.filter((item) => item.id !== toast.id))}>{toast.error ? <AlertCircle size={12} /> : <CheckCircle2 size={12} />}{toast.text}<X size={10} /></motion.button>)}</AnimatePresence></div>

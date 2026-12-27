@@ -66,6 +66,8 @@ class RunPayload(BaseModel):
     resume_id: str = ""
     agent_mode: str = "single"
     agent_ids: list[str] = Field(default_factory=list)
+    provider_id: str = ""
+    model: str = ""
 
 
 class ApprovalPayload(BaseModel):
@@ -74,6 +76,21 @@ class ApprovalPayload(BaseModel):
 
 class HandoffPayload(BaseModel):
     content: str
+
+
+def resolve_model_selection(config, provider_id: str, model: str) -> tuple[str, str]:
+    """Çalıştırma modeli seçimini havuzla doğrula; (provider_id, model) döndür."""
+    provider_id = (provider_id or "").strip()
+    model = (model or "").strip()
+    if not model:
+        return provider_id, ""
+    providers = list(getattr(config, "providers", []) or [])
+    target = next((p for p in providers if p.id == provider_id), None) if provider_id else None
+    if target is None:
+        target = next((p for p in providers if any(c.enabled and c.model == model for c in p.credentials)), None)
+    if target is None or not any(c.enabled and c.model == model for c in target.credentials):
+        raise HTTPException(422, "Seçilen model havuzda bulunamadı. Sağlayıcılar ekranından model ekleyin.")
+    return target.id, model
 
 
 class BridgeState:
@@ -254,7 +271,8 @@ class BridgeState:
             selected = [agent_id for agent_id in payload.agent_ids if agent_id in enabled_ids] or enabled_ids
         if not selected:
             raise HTTPException(422, "Etkin ajan yok.")
-        self.run_config = {"agent_mode": payload.agent_mode, "agent_ids": selected, "mode": payload.mode}
+        chosen_provider, chosen_model = resolve_model_selection(self.config, payload.provider_id, payload.model)
+        self.run_config = {"agent_mode": payload.agent_mode, "agent_ids": selected, "mode": payload.mode, "provider_id": chosen_provider, "model": chosen_model}
         self.sessions.create(task, self.run_config)
         if payload.mode not in {"fast", "pipeline", "handoff"}:
             raise HTTPException(422, "Mod fast/pipeline/handoff olmalı.")
@@ -272,6 +290,10 @@ class BridgeState:
             for agent in runtime_config.agents:
                 agent.provider_id = "arena-auto"
                 agent.model = ""
+        if chosen_model:
+            for agent in runtime_config.agents:
+                agent.provider_id = chosen_provider
+                agent.model = chosen_model
         runner = Runner(runtime_config, self.pool, self.handoff, tools, self.stop_event, self.on_event, self.on_note, lambda text: self.publish({"type": "token", "text": text}))
         self.last_result = None
         self.active_credential = ""

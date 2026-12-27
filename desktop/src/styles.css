@@ -222,3 +222,64 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
   .agent-wave { display:none; }
 }
+
+/* ------------------------------------------------------------------ */
+/* OpenCode tarzı kabuk: nötr koyu zemin, ince çizgiler, mono etiketler */
+/* ------------------------------------------------------------------ */
+:root {
+  --bg: #0a0a0c;
+  --sidebar: #0e0e10;
+  --panel: #121214;
+  --panel-2: #17171a;
+  --line: #26262c;
+  --line-soft: #1b1b1f;
+  --text: #ececf1;
+  --muted: #a1a1aa;
+  --dim: #6e6e78;
+}
+::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.workspace-brand strong { font-family: ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: .02em; }
+.workspace-section > header { font-family: ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: .14em; }
+.tree-entry { font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+.session-row.active { box-shadow: inset 2px 0 0 var(--accent); }
+.workspace-topbar {
+  font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+}
+.topbar-model {
+  border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px;
+  color: var(--muted); background: var(--panel);
+  font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  text-transform: none; letter-spacing: 0;
+}
+.chat-role { font-family: ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; }
+.chat-item.user {
+  border-left: 2px solid var(--accent); padding-left: 14px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 6%, transparent), transparent 55%);
+}
+.chat-empty { flex-direction: column; gap: 10px; text-align: center; }
+.chat-empty-word {
+  font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  font-size: 36px; font-weight: 600; letter-spacing: -.03em; color: var(--dim);
+}
+.chat-empty-word span { color: var(--accent); }
+.prompt-box { border-color: var(--line); border-radius: 10px; }
+.prompt-box:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.prompt-select select { font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+.model-select select { max-width: 210px; color: var(--text); }
+.model-select:hover select, .model-select:focus-within select { color: var(--accent); }
+.prompt-hints {
+  display: flex; align-items: center; gap: 16px;
+  padding: 7px 12px 9px; border-top: 1px solid var(--line-soft);
+  color: var(--dim); font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 9px;
+}
+.prompt-hints kbd {
+  font-family: inherit; color: var(--muted);
+  border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px;
+  padding: 1px 5px; background: var(--panel-2);
+}
+.prompt-hints-right { margin-left: auto; letter-spacing: .14em; text-transform: uppercase; }
+@media (max-width: 680px) {
+  .prompt-hints-right { display: none; }
+  .model-select select { max-width: 130px; }
+}

@@ -42,7 +42,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   state: () => request<Snapshot>('/api/state'),
-  run: (task: string, mode: RunMode, resumeId: string, agentMode: 'single' | 'multi', agentIds: string[]) => request<{ ok: boolean }>('/api/run', { method: 'POST', body: JSON.stringify({ task, mode, resume_id: resumeId, agent_mode: agentMode, agent_ids: agentIds }) }),
+  run: (task: string, mode: RunMode, resumeId: string, agentMode: 'single' | 'multi', agentIds: string[], selection?: { providerId: string; model: string }) => request<{ ok: boolean }>('/api/run', { method: 'POST', body: JSON.stringify({ task, mode, resume_id: resumeId, agent_mode: agentMode, agent_ids: agentIds, provider_id: selection?.providerId ?? '', model: selection?.model ?? '' }) }),
   session: (id: string) => request<SessionRecord>(`/api/sessions/${id}`),
   workspaceTree: () => request<{ root: string; entries: WorkspaceEntry[] }>('/api/workspace/tree'),
   getSettings: () => request<UISettings>('/api/ui-settings'),
