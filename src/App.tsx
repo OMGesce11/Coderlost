@@ -384,14 +384,30 @@ export default function App() {
                 `core/` motoru, FastAPI köprüsü, Electron arayüzü ve işletim sistemine özel başlatıcı.
               </p>
               <div className="artifact-actions">
-                <button type="button" className="btn-primary" disabled={Boolean(busy)} onClick={() => void download('desktop')}>
+                <a
+                  className="btn-primary"
+                  href={os === 'linux'
+                    ? 'https://github.com/OMGesce11/Coderlost/releases/download/desktop-downloads/Coderlost-x86_64.AppImage'
+                    : 'https://github.com/OMGesce11/Coderlost/releases/download/desktop-downloads/Coderlost-Setup-x64.exe'}
+                  download
+                >
+                  <Download size={16} /> {os === 'linux' ? 'AppImage indir · 146 MB' : 'Windows .exe indir · 104 MB'}
+                </a>
+                <button type="button" className="btn-secondary" disabled={Boolean(busy)} onClick={() => void download('desktop')}>
                   <Download size={16} /> {busy === 'desktop' ? `ZIP hazırlanıyor %${progress}` : 'Desktop kaynak ZIP indir'}
                 </button>
-                <button type="button" className="btn-secondary" onClick={() => setInspect('desktop')}>
+                <button type="button" className="btn-ghost" onClick={() => setInspect('desktop')}>
                   <Package size={16} /> Paket içeriğine bak
                 </button>
               </div>
+              <p className="artifact-text">
+                {os === 'linux'
+                  ? 'Hazır AppImage: indir, chmod +x yap ve çalıştır. Python kurulumu gerekmez.'
+                  : 'Hazır kurulum: Setup .exe kullanıcı bazlı kurulur. Python kurulumu gerekmez.'}
+              </p>
               <div className="artifact-meta">
+                <span>{os === 'linux' ? 'Hazır AppImage · 146 MB' : 'Hazır Setup .exe · 104 MB'}</span>
+                <span>GitHub Release</span>
                 <span>{formatBytes(packageBytes('desktop'))}</span>
                 <span>{packageFiles('desktop').length} dosya</span>
                 <span>secret içermez</span>
