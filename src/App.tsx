@@ -12,6 +12,9 @@ import ProvidersExplorer, { PROVIDERS } from './components/ProvidersExplorer';
 import { CountUp, Reveal, SectionHead } from './components/Reveal';
 import SystemTabs from './components/SystemTabs';
 import TerminalSim from './components/TerminalSim';
+import DownloadPage from './components/DownloadPage';
+import DocsPage from './components/DocsPage';
+import { APPIMAGE_URL, DOCS_URL, SETUP_EXE_URL } from './links';
 import { copyText, createSourcePackage, saveBlob, sha256 } from './download/download';
 import {
   INSTALL_GUIDES, formatBytes, packageBytes, packageFiles,
@@ -75,7 +78,19 @@ const ROLES = [
 /*  Ana uygulama                                                       */
 /* ------------------------------------------------------------------ */
 
+/* Yol/host tabanlı görünüm: /download sayfası, docs alt alan adı veya /docs yolu. */
+function currentRoute(): 'home' | 'download' | 'docs' {
+  if (typeof window === 'undefined') return 'home';
+  const firstLabel = window.location.hostname.split('.')[0] ?? '';
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (firstLabel.startsWith('docs') || firstLabel.includes('-docs') || path === '/docs' || path.startsWith('/docs/')) {
+    return 'docs';
+  }
+  return path === '/download' ? 'download' : 'home';
+}
+
 export default function App() {
+  const route = currentRoute();
   const reduceMotion = useReducedMotion();
   const { scrollYProgress } = useScroll();
   const scrollProgress = useSpring(scrollYProgress, { stiffness: 120, damping: 24, mass: 0.4 });
@@ -138,6 +153,9 @@ export default function App() {
   const guide = INSTALL_GUIDES[os];
   const buildCommand = os === 'linux' ? 'bash build.sh' : 'powershell -ExecutionPolicy Bypass -File .\\build.ps1';
 
+  if (route === 'download') return <DownloadPage />;
+  if (route === 'docs') return <DocsPage />;
+
   return (
     <MotionConfig reducedMotion="user">
     <div className="site-shell" data-accent={accent}>
@@ -157,6 +175,7 @@ export default function App() {
             <a href="#system">Sistem</a><a href="#terminal">Terminal</a>
             <a href="#providers">Sağlayıcılar</a>
             <a href="#download">İndir</a>
+            <a href={DOCS_URL}>Docs</a>
           </nav>
           <div className="nav-actions">
             <div className="theme-switcher" role="group" aria-label="Tema rengi">
@@ -172,9 +191,9 @@ export default function App() {
                 />
               ))}
             </div>
-            <button type="button" className="btn-primary btn-sm" disabled={Boolean(busy)} onClick={() => void download('desktop')}>
-              <Download size={15} /> Kaynak ZIP
-            </button>
+            <a className="btn-primary btn-sm" href="/download">
+              <Download size={15} /> İndir
+            </a>
             <button
               type="button" className="menu-btn" aria-label={menuOpen ? 'Menüyü kapat' : 'Menüyü aç'} aria-expanded={menuOpen}
               onClick={() => setMenuOpen((v) => !v)}
@@ -190,6 +209,7 @@ export default function App() {
             <a href="#system">Sistem</a><a href="#terminal">Terminal</a>
             <a href="#providers">Sağlayıcılar</a>
             <a href="#download">İndir</a>
+            <a href={DOCS_URL}>Docs</a>
           </nav>
         )}
       </header>
@@ -231,10 +251,13 @@ export default function App() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.42 }}
             >
-              <button type="button" className="btn-primary" disabled={Boolean(busy)} onClick={() => void download('desktop')}>
-                <Download size={17} /> Desktop kaynağını indir
-              </button>
-              <a className="btn-secondary" href="#terminal">
+              <a className="btn-primary" href={APPIMAGE_URL} download>
+                <Download size={17} /> AppImage indir
+              </a>
+              <a className="btn-secondary" href={SETUP_EXE_URL} download>
+                <Monitor size={16} /> Windows .exe
+              </a>
+              <a className="btn-ghost" href="#terminal">
                 <Play size={16} /> Terminali dene
               </a>
             </motion.div>
@@ -386,9 +409,7 @@ export default function App() {
               <div className="artifact-actions">
                 <a
                   className="btn-primary"
-                  href={os === 'linux'
-                    ? 'https://github.com/OMGesce11/Coderlost/releases/download/desktop-downloads/Coderlost-x86_64.AppImage'
-                    : 'https://github.com/OMGesce11/Coderlost/releases/download/desktop-downloads/Coderlost-Setup-x64.exe'}
+                  href={os === 'linux' ? APPIMAGE_URL : SETUP_EXE_URL}
                   download
                 >
                   <Download size={16} /> {os === 'linux' ? 'AppImage indir · 146 MB' : 'Windows .exe indir · 104 MB'}
@@ -467,6 +488,8 @@ export default function App() {
           <a href="#features">Özellikler</a>
           <a href="#providers">Sağlayıcılar</a>
           <a href="#download">İndir</a>
+          <a href="/download">İndirme sayfası</a>
+          <a href={DOCS_URL}>Docs</a>
         </nav>
         <button type="button" className="btn-ghost" disabled={Boolean(busy)} onClick={() => void download('cli')}>
           <Terminal size={15} /> CLI ZIP <ArrowRight size={14} />
