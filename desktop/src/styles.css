@@ -274,6 +274,32 @@ code, kbd { font-family: var(--mono); }
 }
 .result-bar button:hover { color: var(--text); border-color: var(--dim); }
 
+/* Satir ici diff */
+.diff-lines {
+  max-height: 300px; overflow: auto; padding: 10px 0;
+  background: #0a0a0c; font: 11px/1.65 var(--mono);
+}
+.diff-line { padding: 0 14px; color: #9d9da8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-add { color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.diff-del { color: var(--danger); background: color-mix(in srgb, var(--danger) 7%, transparent); }
+.diff-hunk { color: var(--warn); }
+
+/* Hepsi bitti cubugu */
+.all-done-bar {
+  display: flex; align-items: center; gap: 9px; margin: 4px 0 12px; padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line2)); border-radius: 12px;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent);
+  animation: all-done-in .35s ease both;
+}
+.all-done-bar strong { font-family: var(--mono); font-size: 12.5px; font-weight: 650; letter-spacing: .02em; }
+.all-done-bar button {
+  display: inline-flex; align-items: center; gap: 5px; margin-left: auto;
+  border: 1px solid var(--line2); border-radius: 8px; padding: 6px 11px;
+  color: var(--muted); background: var(--panel); font-size: 11px; font-weight: 550;
+}
+.all-done-bar button:hover { color: var(--text); border-color: var(--dim); }
+@keyframes all-done-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
 /* ---------- Composer ---------- */
 .composer-zone { position: relative; flex: none; padding: 12px 22px 16px; }
 .composer {
@@ -384,6 +410,14 @@ code, kbd { font-family: var(--mono); }
   padding: 10px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2);
 }
 .agent-row.active { border-color: color-mix(in srgb, var(--accent) 45%, var(--line2)); background: color-mix(in srgb, var(--accent) 5%, var(--panel2)); }
+.agent-row.idle { opacity: .66; }
+.agent-row.active { animation: agent-glow 1.8s ease-in-out infinite; }
+.agent-row.done .agent-ico svg { animation: check-pop .35s ease both; }
+@keyframes agent-glow {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+  50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
+}
+@keyframes check-pop { 0% { transform: scale(.4); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
 .agent-row strong { display: block; font-size: 11.5px; font-weight: 600; }
 .agent-row small {
   display: block; overflow: hidden; margin-top: 3px; color: var(--dim);
@@ -448,26 +482,7 @@ code, kbd { font-family: var(--mono); }
   color: var(--text); font-family: var(--mono); font-size: 11px;
 }
 .set-row code { color: var(--accent); }
-.set-inline { display: flex; gap: 8px; }
-.set-log {
-  max-height: 220px; overflow: auto; padding: 12px; border: 1px solid var(--line); border-radius: 10px;
-  color: var(--muted); background: #0b0b0d; font-family: var(--mono); font-size: 10px; line-height: 1.65; white-space: pre-wrap;
-}
-.cred-list { display: grid; gap: 8px; }
-.cred-list > div {
-  display: grid; grid-template-columns: 10px 110px minmax(0, 1fr); align-items: center; gap: 8px;
-  color: var(--dim); font-family: var(--mono); font-size: 10px;
-}
-.cred-list code { color: var(--muted); }
-.cred-list > div > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.adv-box { border-top: 1px solid var(--line); padding-top: 14px; }
-.adv-box summary {
-  display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;
-  cursor: pointer; color: var(--muted); font-size: 11.5px; font-weight: 550; list-style: none;
-}
-.adv-box summary svg { transition: transform .18s; }
-.adv-box[open] summary svg { transform: rotate(180deg); }
-.adv-box label { margin-top: 12px; }
+.set-row kbd { color: var(--accent); }
 .settings-foot {
   display: flex; flex: none; justify-content: flex-end; gap: 8px;
   padding: 13px 16px; border-top: 1px solid var(--line);

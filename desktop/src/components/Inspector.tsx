@@ -10,6 +10,8 @@ type Props = {
   onRollback: () => void;
 };
 
+type AgentVisualState = 'idle' | 'active' | 'done' | 'error';
+
 export default function Inspector({ snapshot, notes, logs, onCheckpoint, onRollback }: Props) {
   const [tab, setTab] = useState<'terminal' | 'agents' | 'handoff'>('terminal');
 
@@ -43,21 +45,21 @@ export default function Inspector({ snapshot, notes, logs, onCheckpoint, onRollb
           <div className="agent-list">
             {snapshot.agents.map((agent) => {
               const note = notes[agent.id];
-              const active = snapshot.running && snapshot.state.current_agent === agent.name;
-              const done = note?.durum === 'done';
-              const error = note?.durum === 'error' || note?.durum === 'blocked';
-              const stateClass = active ? 'active' : done ? 'done' : error ? 'error' : '';
+              const isActive = snapshot.running && snapshot.state.current_agent === agent.name;
+              const isDone = note?.durum === 'done';
+              const isError = note?.durum === 'error' || note?.durum === 'blocked';
+              const visual: AgentVisualState = isActive ? 'active' : isError ? 'error' : isDone ? 'done' : 'idle';
               return (
-                <div key={agent.id} className={`agent-row ${stateClass}`}>
+                <div key={agent.id} className={`agent-row ${visual}`}>
                   <span className="agent-ico">
-                    {active ? <Loader2 size={13} className="spin" /> : done ? <CheckCircle2 size={13} /> : error ? <span>×</span> : <span className="status-dot" />}
+                    {visual === 'active' ? <Loader2 size={13} className="spin" /> : visual === 'done' ? <CheckCircle2 size={13} /> : visual === 'error' ? <span>×</span> : <span className="status-dot" />}
                   </span>
                   <div>
                     <strong>{agent.name}</strong>
                     <small>{note?.model || agent.model || agent.provider_id}</small>
                   </div>
-                  <span className="agent-state">{active ? 'çalışıyor' : done ? 'bitti' : error ? 'hata' : 'bekliyor'}</span>
-                  {active && <span className="agent-wave"><i /><i /><i /></span>}
+                  <span className="agent-state">{visual}</span>
+                  {visual === 'active' && <span className="agent-wave"><i /><i /><i /></span>}
                 </div>
               );
             })}

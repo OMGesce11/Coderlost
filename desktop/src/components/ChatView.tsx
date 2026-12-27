@@ -27,11 +27,32 @@ type Props = {
   onSuggest?: (text: string) => void;
 };
 
+function DiffLines({ diff }: { diff: string }) {
+  return (
+    <div className="diff-lines">
+      {diff.split('\n').map((line, index) => {
+        const kind = line.startsWith('@@')
+          ? 'diff-hunk'
+          : line.startsWith('+') && !line.startsWith('+++')
+            ? 'diff-add'
+            : line.startsWith('-') && !line.startsWith('---')
+              ? 'diff-del'
+              : '';
+        return (
+          <div key={index} className={`diff-line ${kind}`}>{line || ' '}</div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function ChatView({ items, approval, onApproval, result, onRollback, onSuggest }: Props) {
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
     scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'smooth' });
-  }, [items]);
+  }, [items, result, approval]);
+
+  const hasDoneItem = items.some((item) => item.kind === 'done' && item.text === 'Hepsi bitti.');
 
   return (
     <div ref={scroll} className="chat-scroll scroll">
@@ -62,9 +83,7 @@ export default function ChatView({ items, approval, onApproval, result, onRollba
         {!items.length && (
           <div className="empty-state">
             <div className="empty-word">coderlost<span>.</span></div>
-            <p className="empty-sub">
-              Bir görev yazın; ajanlar durumu fişlerle raporlasın, her adım checkpoint'e kaydedilsin.
-            </p>
+            <p className="empty-sub">Bir görev yazın.</p>
             {onSuggest && (
               <div className="suggest-row">
                 {SUGGESTIONS.map((suggestion) => (
@@ -89,7 +108,9 @@ export default function ChatView({ items, approval, onApproval, result, onRollba
               <span>{approval.data.agent}</span>
             </header>
             {approval.data.command && <code className="approval-cmd">{approval.data.command}</code>}
-            {approval.kind === 'file' && <pre className="approval-diff">{approval.data.diff || approval.data.content_preview}</pre>}
+            {approval.kind === 'file' && (
+              approval.data.diff ? <DiffLines diff={approval.data.diff} /> : <pre className="approval-diff">{approval.data.content_preview}</pre>
+            )}
             <footer>
               <span>{approval.data.outside_workspace ? 'workspace dışı' : approval.kind}</span>
               <div>
@@ -104,9 +125,17 @@ export default function ChatView({ items, approval, onApproval, result, onRollba
           </motion.div>
         )}
 
-        {result && (
+        {result?.ok && !hasDoneItem && (
+          <motion.div className="all-done-bar" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+            <CheckCircle2 size={15} />
+            <strong>Hepsi bitti.</strong>
+            <button type="button" onClick={onRollback}><FileDiff size={12} />Geri al</button>
+          </motion.div>
+        )}
+
+        {result && !result.ok && (
           <div className="result-bar">
-            <span className={result.ok ? 'ok' : 'err'}>{result.ok ? 'tamam' : 'hata'}</span>
+            <span className="err">hata</span>
             <button type="button" onClick={onRollback}><FileDiff size={12} />Geri al</button>
           </div>
         )}

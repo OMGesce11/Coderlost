@@ -33,7 +33,7 @@ projesi, docs hostundan DocsPage'i gösterir.
   - src/components/DownloadPage.tsx (257 satır)
   - src/components/DocsPage.tsx (249 satır)
   - src/download/download.ts (48 satır)
-  - src/download/files.ts (213 satır)
+  - src/download/files.ts (207 satır)
   - src/links.ts (21 satır)
   - vite.config.ts (23 satır)
   - vercel.json (7 satır)
@@ -3468,12 +3468,6 @@ export const DESKTOP_FILES: SourceFile[] = [
   fromMap(desktopSrcRaw, 'desktop/src/types.ts'),
   fromMap(desktopSrcRaw, 'desktop/src/main.tsx'),
   fromMap(desktopSrcRaw, 'desktop/src/styles.css'),
-  fromMap(desktopSrcRaw, 'desktop/src/components/Sidebar.tsx'),
-  fromMap(desktopSrcRaw, 'desktop/src/components/RunScreen.tsx'),
-  fromMap(desktopSrcRaw, 'desktop/src/components/AgentsScreen.tsx'),
-  fromMap(desktopSrcRaw, 'desktop/src/components/ProvidersScreen.tsx'),
-  fromMap(desktopSrcRaw, 'desktop/src/components/HandoffScreen.tsx'),
-  fromMap(desktopSrcRaw, 'desktop/src/components/ApprovalCenter.tsx'),
   fromMap(desktopSrcRaw, 'desktop/src/components/WorkspaceSidebar.tsx'),
   fromMap(desktopSrcRaw, 'desktop/src/components/PromptBar.tsx'),
   fromMap(desktopSrcRaw, 'desktop/src/components/Inspector.tsx'),

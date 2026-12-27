@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Bot, ChevronDown, FileClock, FolderCog, RotateCcw, Save, Settings2, SlidersHorizontal, X } from 'lucide-react';
+import { Bot, Keyboard, Palette, RotateCcw, Save, Settings2, ShieldCheck, X } from 'lucide-react';
 import { api } from '../api';
 import type { Snapshot, UISettings } from '../types';
 import { Spinner, Toggle } from './ui';
 
-type Category = 'general' | 'models' | 'agents' | 'system';
+type Category = 'appearance' | 'agents' | 'approval' | 'shortcuts';
 
 type Props = {
   snapshot: Snapshot;
@@ -14,14 +14,31 @@ type Props = {
   onError: (message: string) => void;
 };
 
+const APPROVAL_ROWS = [
+  { label: 'Komut', value: 'onay istenir' },
+  { label: 'Dosya değişikliği', value: 'onay istenir' },
+  { label: 'Workspace dışı', value: 'onay istenir' },
+  { label: 'git diff', value: 'aktif' },
+];
+
+const SHORTCUTS: Array<{ keys: string; action: string }> = [
+  { keys: 'Enter', action: 'çalıştır' },
+  { keys: 'Shift+Enter', action: 'yeni satır' },
+  { keys: 'Esc', action: 'kapat' },
+];
+
 export default function SettingsPanel({ snapshot, onClose, onSaved, onError }: Props) {
-  const [category, setCategory] = useState<Category>('general');
+  const [category, setCategory] = useState<Category>('appearance');
   const [form, setForm] = useState<UISettings>(snapshot.ui_settings);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [log, setLog] = useState('');
 
   useEffect(() => { if (!dirty) setForm(snapshot.ui_settings); }, [snapshot.ui_settings, dirty]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const patch = (value: Partial<UISettings>) => {
     setForm((current) => ({ ...current, ...value }));
@@ -56,10 +73,10 @@ export default function SettingsPanel({ snapshot, onClose, onSaved, onError }: P
   };
 
   const categories = [
-    { id: 'general' as const, label: 'Genel', icon: FolderCog },
-    { id: 'models' as const, label: 'Modeller & Havuz', icon: SlidersHorizontal },
-    { id: 'agents' as const, label: 'Ajanlar & Token', icon: Bot },
-    { id: 'system' as const, label: 'Handoff & Sistem', icon: FileClock },
+    { id: 'appearance' as const, label: 'Görünüm', icon: Palette },
+    { id: 'agents' as const, label: 'Ajanlar', icon: Bot },
+    { id: 'approval' as const, label: 'Onay', icon: ShieldCheck },
+    { id: 'shortcuts' as const, label: 'Kısayollar', icon: Keyboard },
   ];
 
   return (
@@ -101,11 +118,8 @@ export default function SettingsPanel({ snapshot, onClose, onSaved, onError }: P
           </nav>
 
           <main className="settings-main scroll">
-            {category === 'general' && (
+            {category === 'appearance' && (
               <section>
-                <label>Çalışma klasörü
-                  <input className="field" value={form.workspace} onChange={(event) => patch({ workspace: event.target.value })} />
-                </label>
                 <label>Tema
                   <select className="field" value={form.theme} onChange={(event) => patch({ theme: event.target.value as UISettings['theme'] })}>
                     <option value="graphite">Graphite</option>
@@ -118,46 +132,6 @@ export default function SettingsPanel({ snapshot, onClose, onSaved, onError }: P
                     <option value="multi">Multi</option>
                   </select>
                 </label>
-                <div className="set-inline">
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => void api.systemLog().then((result) => setLog(result.content || result.path))}
-                  >
-                    coderlost.log
-                  </button>
-                  <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText('bash build.sh')}>
-                    build.sh
-                  </button>
-                </div>
-                {log && <pre className="set-log">{log}</pre>}
-              </section>
-            )}
-
-            {category === 'models' && (
-              <section>
-                <div className="set-row">
-                  <span>arena-auto</span>
-                  <Toggle value={form.arena_auto_default} onChange={() => patch({ arena_auto_default: !form.arena_auto_default })} label="arena-auto" />
-                </div>
-                <label>Yedek model
-                  <select className="field" value={form.fallback_provider} onChange={(event) => patch({ fallback_provider: event.target.value })}>
-                    {snapshot.providers.filter((provider) => provider.offline).map((provider) => (
-                      <option key={provider.id} value={provider.id}>{provider.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <div className="cred-list">
-                  {snapshot.providers.flatMap((provider) =>
-                    provider.credentials.map((credential) => (
-                      <div key={credential.id}>
-                        <span className={`status-dot ${credential.waiting ? 'running' : 'ready'}`} />
-                        <code>{credential.id.slice(0, 6)}••••{credential.id.slice(-3)}</code>
-                        <span>{credential.model}</span>
-                      </div>
-                    )),
-                  ).slice(0, 8)}
-                </div>
               </section>
             )}
 
@@ -182,39 +156,40 @@ export default function SettingsPanel({ snapshot, onClose, onSaved, onError }: P
                   <input className="field" type="number" min={2000} max={6000} step={500} value={form.context_budget} onChange={(event) => patch({ context_budget: Number(event.target.value) })} />
                 </label>
                 <div className="set-row">
-                  <span>git diff</span>
-                  <Toggle value onChange={() => undefined} label="git diff zorunlu" />
+                  <span>arena-auto</span>
+                  <Toggle value={form.arena_auto_default} onChange={() => patch({ arena_auto_default: !form.arena_auto_default })} label="arena-auto" />
                 </div>
               </section>
             )}
 
-            {category === 'system' && (
+            {category === 'approval' && (
               <section>
-                <label>HANDOFF.md
-                  <input className="field" value={form.handoff_path} readOnly />
-                </label>
-                <div className="set-row">
-                  <span>Otomatik port</span>
-                  <code>aktif</code>
-                </div>
-                <details className="adv-box">
-                  <summary>Gelişmiş<ChevronDown size={13} /></summary>
-                  <label>max_rounds
-                    <input className="field" type="number" min={1} max={10} value={form.max_rounds} onChange={(event) => patch({ max_rounds: Number(event.target.value) })} />
-                  </label>
-                  <label>max_wait
-                    <input className="field" type="number" min={0} max={300} value={form.max_wait} onChange={(event) => patch({ max_wait: Number(event.target.value) })} />
-                  </label>
-                </details>
-                <button type="button" className="btn" onClick={() => void reset()}>
-                  <RotateCcw size={13} />Varsayılanlar
-                </button>
+                {APPROVAL_ROWS.map((row) => (
+                  <div key={row.label} className="set-row">
+                    <span>{row.label}</span>
+                    <code>{row.value}</code>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {category === 'shortcuts' && (
+              <section>
+                {SHORTCUTS.map((row) => (
+                  <div key={row.keys} className="set-row">
+                    <kbd>{row.keys}</kbd>
+                    <span>{row.action}</span>
+                  </div>
+                ))}
               </section>
             )}
           </main>
         </div>
 
         <footer className="settings-foot">
+          <button type="button" className="btn" style={{ marginRight: 'auto' }} disabled={saving} onClick={() => void reset()}>
+            <RotateCcw size={13} />Varsayılanlar
+          </button>
           <button
             type="button"
             className="btn"

@@ -195,7 +195,7 @@ export default function App() {
     <div className="fatal-screen">
       <div className="fatal-mark"><AlertCircle size={22} /></div>
       <h1>Core bağlantısı yok</h1>
-      <p>Electron köprüsü bulunamadı. Uygulamayı start scriptiyle açın.</p>
+      <p>Electron köprüsü bulunamadı.</p>
       <code>{fatal}</code>
       <button type="button" className="btn" onClick={() => void refresh().catch((error) => setFatal(error.message))}>
         <RefreshCw size={13} />Yeniden dene

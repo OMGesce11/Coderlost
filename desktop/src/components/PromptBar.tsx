@@ -74,7 +74,7 @@ export default function PromptBar(props: Props) {
               if (task.trim()) props.onStart();
             }
           }}
-          placeholder="Bir görev yazın — Enter çalıştırır"
+          placeholder="Bir görev yazın"
           rows={1}
         />
         <div className="composer-bar">
@@ -108,7 +108,7 @@ export default function PromptBar(props: Props) {
             </>
           )}
 
-          <label className="chip-select model-select" title="Çalıştırma modeli — boş bırakırsanız havuz otomatik döndürür">
+          <label className="chip-select model-select" title="Model">
             <Cpu size={11} />
             <select
               aria-label="Çalıştırma modeli"
